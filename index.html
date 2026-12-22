@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P. Somnath Reddy (Soum) | LLM agent reliability</title>
+<meta name="description" content="Portfolio of P. Somnath Reddy (Soum): AgentTrace, AgentPulse and CAR, three projects on where LLM agents fail. M.Tech in AI &amp; Data Science, C#/.NET developer at Saviom.">
+<meta name="theme-color" content="#05070c">
+<meta property="og:title" content="P. Somnath Reddy (Soum)">
+<meta property="og:description" content="I build LLM agent systems, then check where they fail.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://soum-code.github.io/">
+<meta property="og:image" content="https://soum-code.github.io/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://soum-code.github.io/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wdth,wght@50..125,300..700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<!-- Shown by script.js only, so the page is never blocked without it -->
+<div id="enter" hidden>
+  <button id="hold" type="button">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><circle id="ring" cx="60" cy="60" r="54" pathLength="1"/></svg>
+    <span>Hold to enter</span>
+  </button>
+  <button id="skip-intro" type="button">Skip intro</button>
+</div>
+
+<header class="top" id="top">
+  <a class="name" href="#home">P. Somnath Reddy</a>
+  <nav aria-label="Sections">
+    <a href="#home">Home</a>
+    <a href="#agenttrace">AgentTrace</a>
+    <a href="#agentpulse">AgentPulse</a>
+    <a href="#car">CAR</a>
+    <a href="#about">About</a>
+  </nav>
+  <a class="btn" href="#contact">Get in touch</a>
+</header>
+
+<main id="main">
+
+  <section id="home" data-shape="broken" class="stage home">
+    <div class="copy">
+      <h1>I build LLM agent systems, then check <em>where they fail.</em></h1>
+      <p>I’m Soum. I work in C# and .NET at Saviom, and I’m doing an M.Tech in AI and Data Science at KIIT with LTIMindtree. I’m looking for AI and LLM engineering roles.</p>
+      <p class="row"><a class="btn solid" href="#agenttrace">See the projects</a><a class="btn" href="Somnath-Reddy-CV.pdf" download>Download CV</a></p>
+    </div>
+  </section>
+
+  <section id="agenttrace" class="project">
+    <div class="stage" data-shape="trace">
+      <div class="callout">
+        <h2 data-scramble>AgentTrace</h2>
+        <p>Flags hallucinations at each step of an LLM agent’s run.</p>
+        <a class="btn" href="#agenttrace-case">Read the case</a>
+      </div>
+    </div>
+    <div class="case" id="agenttrace-case" data-shape="trace" data-dim>
+      <div class="sum">
+        <h3>One simple check beat the whole system.</h3>
+        <p>An M.Tech research project with a 3-member team (KIIT × LTIMindtree, 2025 to present). I lead the research and the architecture.</p>
+        <dl>
+          <dt>Models</dt><dd>MiniLM, DeBERTa-NLI, Llama 3.1 8B (QLoRA), Nemotron 340B</dd>
+          <dt>Shipped with</dt><dd>FastAPI, Streamlit, Docker, Hugging Face Spaces</dd>
+        </dl>
+        <a class="btn solid" href="https://github.com/Soum-Code/agenttrace" target="_blank" rel="noopener">Code on GitHub</a>
+      </div>
+      <div class="panels">
+        <div class="pair"><p><b>0.90</b> step recall with one tool-claim check</p><p><b>0.68</b> step recall with the full 3-layer system</p></div>
+        <h4>The problem</h4>
+        <p>A hallucination can show up at any step of an agent’s run, so every step needs its own check.</p>
+        <h4>What we built</h4>
+        <p>Three layers. Fast MiniLM and DeBERTa-NLI checks run first. Then a Llama 3.1 8B classifier, fine-tuned with 4-bit QLoRA on Kaggle GPUs. A Nemotron 340B judge runs only when confidence drops below 0.70.</p>
+        <h4>What we found</h4>
+        <p>A 7-configuration ablation on 200 trajectories put the simple check ahead. That moved the project’s focus to precision and fewer false alarms. It ships as a Docker service with 3 REST endpoints and a live step-by-step UI.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="agentpulse" class="project">
+    <div class="stage" data-shape="pulse">
+      <div class="callout">
+        <h2 data-scramble>AgentPulse</h2>
+        <p>An observability SDK that scores every step of a multi-agent LLM system.</p>
+        <a class="btn" href="#agentpulse-case">Read the case</a>
+      </div>
+    </div>
+    <div class="case" id="agentpulse-case" data-shape="pulse" data-dim>
+      <div class="sum">
+        <h3>Adding one more signal made it worse.</h3>
+        <p>A Python SDK that hooks into LangGraph and the OpenAI and Anthropic clients, and scores each agent step for grounding risk. Live on Azure.</p>
+        <dl>
+          <dt>Built with</dt><dd>Python, FastAPI, React 19, Docker Compose, Azure</dd>
+          <dt>Tests</dt><dd>292 passing</dd>
+        </dl>
+        <p class="row"><a class="btn solid" href="https://agentpulse.centralindia.cloudapp.azure.com" target="_blank" rel="noopener">Open the live demo</a><a class="btn" href="https://github.com/Soum-Code/agentpulse" target="_blank" rel="noopener">Code on GitHub</a></p>
+      </div>
+      <div class="panels">
+        <div class="pair"><p><b>0.06</b> false positive rate without the drift signal</p><p><b>0.94</b> false positive rate with it</p></div>
+        <h4>The problem</h4>
+        <p>In a multi-agent run, you need to know which step is poorly grounded, without slowing the agents down.</p>
+        <h4>What I built</h4>
+        <p>The hook adds 0.005 ms. Scoring happens separately, in an async MiniLM and DeBERTa-NLI evaluator that runs at 122 ms median. The service has TLS and API-key auth, with a React dashboard on top.</p>
+        <h4>What I found</h4>
+        <p>With thresholds tuned on a dev split, it reached F1 0.96 on a separate held-out test split of 30 cases. A 7-configuration ablation caught the drift signal hurting the result.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="car" class="project">
+    <div class="stage" data-shape="tower">
+      <div class="callout">
+        <h2 data-scramble>CAR</h2>
+        <p>What step-level verification misses in LLM reasoning.</p>
+        <a class="btn" href="#car-case">Read the case</a>
+      </div>
+    </div>
+    <div class="case" id="car-case" data-shape="tower" data-dim>
+      <div class="sum">
+        <h3>Correct math, resting on a false step.</h3>
+        <p>A 2026 study of 93,129 reasoning steps from 25,971 GSM8K solutions.</p>
+        <dl>
+          <dt>Models compared</dt><dd>Mistral-7B-SFT and Qwen2.5-7B-Instruct</dd>
+          <dt>Statistics</dt><dd>Non-overlapping Wilson intervals</dd>
+        </dl>
+        <a class="btn solid" href="https://github.com/Soum-Code/CAR" target="_blank" rel="noopener">Code on GitHub</a>
+      </div>
+      <div class="panels">
+        <div class="pair"><p><b>69.8%</b> of wrong steps have correct math but rest on a false earlier premise</p><p><b>0.00</b> caught by self-critique, against 0.90 for an independent, task-trained verifier</p></div>
+        <h4>The problem</h4>
+        <p>A step-level verifier looks at one step at a time. If the step’s own math is right, it passes, even when it builds on something false.</p>
+        <h4>What I measured</h4>
+        <p>How often wrong steps fail this way, and which kinds of verifier can catch them.</p>
+        <h4>What I found</h4>
+        <p>The problem gets worse with the stronger model: 78.5% for Mistral-7B-SFT, 90.4% for Qwen2.5-7B-Instruct.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="about" class="case about" data-shape="whole" data-dim>
+    <div class="sum">
+      <h2>C# and .NET at work. LLM reliability in research.</h2>
+      <p>My AI work so far is M.Tech research and projects. I ship it as tested services, and I report what failed alongside what worked. I use Claude Code for coding and building projects.</p>
+    </div>
+    <div class="panels">
+      <h3>Work</h3>
+      <h4>Junior Web Developer, Saviom Software</h4>
+      <p class="when">Full-time, remote. February 2023 to present.</p>
+      <p>I maintain and extend a production enterprise SaaS product in C# and .NET. I reproduce and trace defects reported against live releases, test the fixes before release, and ship smaller features alongside.</p>
+      <h3>Education</h3>
+      <h4>M.Tech, Artificial Intelligence and Data Science</h4>
+      <p class="when">KIIT University with LTIMindtree, 2025 to 2027. CGPA 7.54 so far.</p>
+      <h4>B.Tech, Information Technology</h4>
+      <p class="when">BIET Barpada, Bhadrak, 2022 to 2025. CGPA 7.61.</p>
+      <h3>Skills</h3>
+      <dl>
+        <dt>Languages</dt><dd>Python, JavaScript (React), SQL, and C# and .NET at work</dd>
+        <dt>LLM and ML</dt><dd>PyTorch, Hugging Face Transformers, PEFT (LoRA, QLoRA), Sentence-Transformers, NLI and cross-encoders, LangChain, LangGraph, FAISS, RAG</dd>
+        <dt>Serving and tools</dt><dd>FastAPI, Docker, Azure, Hugging Face Spaces, Ollama, Streamlit, GitHub Actions, pytest, Weights &amp; Biases, Git</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="contact" data-shape="whole" class="stage home">
+    <div class="copy">
+      <h2>Building agents that need to be right?</h2>
+      <p>I’m open to AI, ML and LLM engineering roles. Email is the quickest way to reach me.</p>
+      <p class="row">
+        <a class="btn solid" href="mailto:soumc9de.ai@gmail.com">soumc9de.ai@gmail.com</a>
+        <a class="btn" href="https://www.linkedin.com/in/somnath-reddy-ai" target="_blank" rel="noopener">LinkedIn</a>
+        <a class="btn" href="https://github.com/Soum-Code" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn" href="Somnath-Reddy-CV.pdf" download>Download CV</a>
+      </p>
+      <p class="foot">© 2026 P. Somnath Reddy, Odisha, India</p>
+    </div>
+  </section>
+</main>
+<script src="script.js" defer></script>
+</body>
+</html>
