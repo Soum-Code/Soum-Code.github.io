@@ -64,7 +64,7 @@
     </div>
     <div class="case" id="agenttrace-case" data-shape="trace" data-dim>
       <div class="sum">
-        <h3>One simple check beat the whole system.</h3>
+        <h3>One simple check beat all four combined.</h3>
         <p>An M.Tech research project with a 3-member team (KIIT × LTIMindtree, 2025 to present). I lead the research and the architecture.</p>
         <dl>
           <dt>Models</dt><dd>MiniLM, DeBERTa-NLI, Llama 3.1 8B (QLoRA), Nemotron 340B</dd>
@@ -73,13 +73,13 @@
         <a class="btn solid" href="https://github.com/Soum-Code/agenttrace" target="_blank" rel="noopener">Code on GitHub</a>
       </div>
       <div class="panels">
-        <div class="pair"><p><b>0.90</b> step recall with one tool-claim check (precision 0.37)</p><p><b>0.68</b> step recall with the full 3-layer system (precision 0.29)</p></div>
+        <div class="pair"><p><b>0.90</b> step recall with the tool-claim check alone (precision 0.37)</p><p><b>0.68</b> step recall with all four first-layer checks (precision 0.29)</p></div>
         <h4>The problem</h4>
         <p>A hallucination can show up at any step of an agent’s run, so every step needs its own check.</p>
         <h4>What we built</h4>
         <p>Three layers. Fast MiniLM and DeBERTa-NLI checks run first. Then a Llama 3.1 8B classifier, fine-tuned with 4-bit QLoRA on Kaggle GPUs. A Nemotron 340B judge runs only when confidence drops below 0.70.</p>
         <h4>What we found</h4>
-        <p>A 7-configuration ablation on 200 trajectories put the simple check ahead. That moved the project’s focus to precision and fewer false alarms. It ships as a Docker service with 3 REST endpoints and a live step-by-step UI.</p>
+        <p>An ablation on 200 synthetic trajectories put the simple check ahead of the full first layer. That moved the project’s focus to precision and fewer false alarms. It ships as a Docker service with 3 REST endpoints and a live step-by-step UI.</p>
       </div>
     </div>
   </section>
