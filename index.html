@@ -98,7 +98,7 @@
         <p>A Python SDK that hooks into LangGraph and the OpenAI and Anthropic clients, and scores each agent step for grounding risk. Live on Azure.</p>
         <dl>
           <dt>Built with</dt><dd>Python, FastAPI, React 19, Docker Compose, Azure</dd>
-          <dt>Tests</dt><dd>292 passing</dd>
+          <dt>Tests</dt><dd>628 backend and 404 dashboard tests passing</dd>
         </dl>
         <p class="row"><a class="btn solid" href="https://agentpulse.centralindia.cloudapp.azure.com" target="_blank" rel="noopener">Open the live demo</a><a class="btn" href="https://github.com/Soum-Code/agentpulse" target="_blank" rel="noopener">Code on GitHub</a></p>
       </div>
@@ -109,7 +109,7 @@
         <h4>What I built</h4>
         <p>The hook adds 0.005 ms. Scoring happens separately, in an async MiniLM and DeBERTa-NLI evaluator that runs at 122 ms median. The service has TLS and API-key auth, with a React dashboard on top.</p>
         <h4>What I found</h4>
-        <p>With thresholds tuned on a dev split, it reached F1 0.96 on a separate held-out test split of 30 cases. A 7-configuration ablation caught the drift signal hurting the result.</p>
+        <p>With thresholds tuned on a dev split, it reached F1 0.96 on a 30-case test split. Five of those cases turned out to repeat dev cases, so I re-measured on 47 fully held-out ones: F1 0.93 to 0.95. A 7-configuration ablation on the 30 cases caught the drift signal hurting the verdict.</p>
       </div>
     </div>
   </section>
