@@ -159,7 +159,9 @@ button.btn{color:var(--text);font:inherit;font-weight:500;cursor:pointer}
   .gl .open::before{opacity:0}
   .gl .open nav{background:none!important;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
   .gl .open nav a{background:none;color:var(--text);text-shadow:0 0 10px var(--night),0 0 4px var(--night);animation:drip .3s .1s both}
-  .gl .open #menu{background:none;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;color:var(--text)}
+  .gl #menu{position:relative;isolation:isolate;background:none;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;color:var(--text)}
+  #menu canvas{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);z-index:-1;border-radius:99px}
+  html:not(.gl) #menu canvas{display:none}
   @keyframes drip{from{opacity:0;transform:translateY(-10px)}}
   #menu:not([hidden]),.phone{display:inline-block!important}
   .top a.btn{display:none}

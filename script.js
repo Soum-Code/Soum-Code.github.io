@@ -269,7 +269,7 @@
   vec3 look(vec2 u){return texture(uTex,u).rgb+texture(uB1,u).rgb*.6+texture(uB2,u).rgb*.95;}
   float rim(vec3 L,vec2 p,float bz){
     vec2 l=vec2(-.51,-.86),v=uPtr.xy-p;
-    float a=dot(L.yz,l),s=.16+pow(max(a,0.),2.)*.95+pow(max(-a,0.),3.)*.5+uPtr.z*exp(-dot(v,v)/36000.)*smoothstep(34.,90.,length(v))*.8;
+    float a=dot(L.yz,l),s=.16+pow(max(a,0.),2.)*.95+pow(max(-a,0.),3.)*.5+uPtr.z*exp(-dot(v,v)/36000.)*.8;
     float x=clamp(-L.x/bz,0.,1.);
     return s*(smoothstep(1.5,.3,abs(L.x+1.1))*.72+pow(1.-x,5.)*.2*step(L.x,0.));
   }
@@ -597,10 +597,21 @@
   const hovers = matchMedia('(hover:hover)').matches; // a tap leaves :hover stuck on phones
   const homes = [...document.querySelectorAll('.home')];
   const warm = new WeakMap(); // how lit each button is, eased
-  const ptr = { x: -999, y: -999, on: 0, goal: 0, tx: -999, ty: -999, vx: 0, vy: 0 };
+  const ptr = { x: -999, y: -999, on: 0, goal: 0 }; // lights the glass edges near the mouse
   const boxes = new Float32Array(GLASS * 4), pars = new Float32Array(GLASS * 3);
   const drop = { at: 0, v: 0, to: null }; // the phone menu: a drop that pours out of its button
   let glassDt = 0;
+
+  // The page's text scrolls under the Menu button, and the scene is behind that text. So the button carries
+  // its own copy of the glass, taken from the finished frame.
+  const chip = document.createElement('canvas'), chipCtx = chip.getContext('2d');
+  menu.prepend(chip);
+  function copyGlass() {
+    const q = menu.getBoundingClientRect(), k = canvas.width / canvas.clientWidth, w = Math.round(q.width * k), h = Math.round(q.height * k);
+    if (!w) return;
+    if (chip.width !== w || chip.height !== h) { chip.width = w; chip.height = h; }
+    chipCtx.drawImage(canvas, q.left * k, q.top * k, q.width * k, q.height * k, 0, 0, w, h);
+  }
 
   function pour(u) {
     const dt = Math.min(glassDt, 0.034), vh = canvas.clientHeight; glassDt = 0;
@@ -626,7 +637,7 @@
       }
       if (page > 0) slabs.forEach((el) => { if (phone && el === nav) return; const q = rect(el); put(q.left, q.top, q.width, q.height, el === nav ? 22 : phone ? 24 : 30, 0, page); });
       count[0] = n;
-      if (phone && drop.at > 0.02) { const q = rect(menu); put(q.left, q.top, q.width, q.height, 99, 0, clamp(drop.at * 3)); }
+      if (phone) { const q = rect(menu); put(q.left, q.top, q.width, q.height, 99); }
       if (page > 0) pills.forEach((el) => {
         const q = rect(el); if (!q.width || q.bottom < -60 || q.top > vh + 60) return;
         const goal = el.matches('.solid') ? 0.94 : hovers && el.matches('.btn:hover') ? 0.9 : 0;
@@ -647,7 +658,6 @@
         const fast = Math.min(26, Math.hypot(d.v[0], d.v[1]) * 0.05), pad = (1 - d.size) * d.at[3] * 0.5;
         put(H.left + d.at[0] + pad, H.top + d.at[1] + pad, d.at[2] - pad * 2, d.at[3] - pad * 2, d.r || 99, d.fill * d.size, 3 + fast);
       });
-      if (ptr.on > 0.02) { const r = 32 * ptr.on; put(ptr.x - r, ptr.y - r, r * 2, r * 2, 99, 0, 26); }
       count[2] = n;
     }
     gl.uniform4fv(u.uBox, boxes); gl.uniform3fv(u.uPar, pars); gl.uniform3i(u.uN, ...count);
@@ -656,7 +666,7 @@
     else if (W <= 900) gl.uniform4f(u.uShade, 0, y + H * 0.38, Math.min(-0.001, -page), H * 0.62);
     else gl.uniform4f(u.uShade, home.left + W * 0.09 + (vh <= 780 ? 170 : 0), y + H * 0.85, W * 0.46, H * 0.56);
     gl.uniform2f(u.uRes, canvas.clientWidth, vh); gl.uniform2f(u.uG, S.glass, S.burst < 1 ? S.build ** 0.3 * (1 - S.burst) + (entered ? 0 : 0.6 * (1 - S.build ** 0.3)) : S.glass);
-    gl.uniform3f(u.uPtr, ptr.tx, ptr.ty, ptr.on);
+    gl.uniform3f(u.uPtr, ptr.x, ptr.y, ptr.on);
   }
 
   /* ---------- state ---------- */
@@ -711,7 +721,6 @@
   function step(dt) {
     T += dt; glassDt = dt;
     ptr.on = mix(ptr.on, ptr.goal, 1 - Math.exp(-dt * 9));
-    for (const c of ['x', 'y']) { const v = 'v' + c; ptr[v] += ((ptr['t' + c] - ptr[c]) * 190 - ptr[v] * 20) * Math.min(dt, 0.034); ptr[c] += ptr[v] * Math.min(dt, 0.034); }
     if (!entered) {
       S.build = clamp(S.build + (holding || auto ? dt / (auto ? 0.8 : 1.5) : -dt / 0.8));
       $('#ring').style.strokeDashoffset = 1 - S.build;
@@ -818,11 +827,13 @@
     gl.uniform1f(u.uDim, S.dim);
     pour(u);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    copyGlass();
   }
 
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const gap = Math.max(0, now - last) / 1000; // the first frame can carry a time from before a long task last = now;
+    const gap = Math.max(0, now - last) / 1000; // the first frame can carry a time from before a long task
+    last = now;
     step(Math.min(gap, 0.05));
     draw();
     if (S.on === 1) tune();
@@ -879,8 +890,7 @@
   if (!still) {
     addEventListener('pointermove', (e) => { goal.mx = (e.clientX / innerWidth) * 2 - 1; goal.my = 1 - (e.clientY / innerHeight) * 2; goal.push = 1;
       if (e.pointerType !== 'mouse') return;
-      if (!ptr.goal) { ptr.x = e.clientX; ptr.y = e.clientY; ptr.vx = ptr.vy = 0; }
-      ptr.tx = e.clientX; ptr.ty = e.clientY; ptr.goal = 1;
+      ptr.x = e.clientX; ptr.y = e.clientY; ptr.goal = 1;
     }, { passive: true });
     document.addEventListener('pointerleave', () => { goal.push = 0; ptr.goal = 0; });
     addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') goal.push = 0; });
