@@ -20,6 +20,8 @@ a{color:inherit}
 #enter{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:28px;transition:opacity .6s}
 #enter[hidden]{display:none}
 #enter.gone{opacity:0;pointer-events:none}
+#enter p{text-align:center;color:var(--soft);line-height:1.6}
+#enter b{color:var(--text);font-size:1.25rem;font-weight:600}
 #enter button{background:none;border:0;color:var(--text);font:inherit;cursor:pointer}
 #hold{position:relative;width:168px;height:168px;display:grid;place-items:center;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #hold svg{position:absolute;inset:0;transform:rotate(-90deg);fill:none;stroke:var(--line);stroke-width:1.5}
@@ -173,6 +175,10 @@ button.btn{color:var(--text);font:inherit;font-weight:500;cursor:pointer}
   .chart tbody th{grid-column:1/-1;padding:10px 0 0}
   .chart thead tr{grid-template-columns:1fr auto auto}
   .chart thead th:nth-child(2){display:none}
+  .chart thead th{white-space:normal}
+  .run button[data-note]::after{content:attr(data-note);flex-basis:100%;font-weight:600}
+  .run .ok button{opacity:1}
+  .run .ok button>*{opacity:.5}
   .chart td.dots{width:auto;height:30px;padding:0}
   .stage{align-items:flex-end}
   .copy{max-width:none;gap:18px}
@@ -183,6 +189,7 @@ button.btn{color:var(--text);font:inherit;font-weight:500;cursor:pointer}
   h1,.home h2{font-size:clamp(2.5rem,11.2vw,4.4rem)}
     .top::before{content:"";position:absolute;inset:0 0 -16px;background:linear-gradient(rgba(5,7,12,.92) 60%,transparent);z-index:-1;transition:opacity .22s}
 }
+@media (min-width:901px) and (max-width:1200px){.chart td.dots,.chart thead th:nth-child(2){display:none}}
 /* short laptop screens: the text moves beside the menu */
 @media (max-height:780px) and (min-width:901px){.home{padding-left:calc(var(--side) + 164px)}h1,.home h2{font-size:clamp(2.7rem,5vw,4.6rem)}.top nav{gap:0}}
 @media (max-height:780px) and (min-width:901px) and (max-width:1279px){h1,.home h2{font-size:4vw}.copy>p:not(.row){max-width:min(25rem,36vw)}}

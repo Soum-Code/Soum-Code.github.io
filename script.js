@@ -70,12 +70,14 @@
       steps.forEach((b, i) => { b.disabled = true; b.parentElement.classList.toggle('bad', i === BAD); });
       picked = null;
       show(answer, 'trace.hit');
+      answer.focus(); // the button that had focus is gone, and on a phone the answer is off screen
     };
-    answer.hidden = true;
+    answer.hidden = true; answer.tabIndex = -1;
     steps.forEach((b, i) => {
       b.addEventListener('click', () => {
         if (i === BAD) return solve('You found it.');
         b.parentElement.classList.add('ok');
+        b.dataset.note = i === BAD + 1 ? 'Repeats an earlier mistake' : 'This step is fine'; // shown in the row on phones
         hint.hidden = false; reveal.hidden = false;
         hint.textContent = i === BAD + 1 ? 'Close. Step 7 is wrong, but only because it repeats an earlier mistake.' : `Step ${i + 1} is fine. Try another one.`;
       });
@@ -87,11 +89,11 @@
 
   // Phone menu
   const menu = $('#menu');
-  const openMenu = (on) => { if (on === header.classList.contains('open')) return; header.classList.toggle('open', on); menu.setAttribute('aria-expanded', on); onMenu(); };
+  const openMenu = (on) => { if (on === header.classList.contains('open')) return; header.classList.toggle('open', on); menu.setAttribute('aria-expanded', on); onMenu(); if (on) links[0].focus(); };
   menu.hidden = false;
   menu.addEventListener('click', () => openMenu(!header.classList.contains('open')));
   document.addEventListener('click', (e) => { if (!menu.contains(e.target)) openMenu(false); }); // a link, or anywhere outside
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') openMenu(false); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && header.classList.contains('open')) { openMenu(false); menu.focus(); } });
 
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) { canvas.remove(); readZone(); return; }
@@ -884,7 +886,7 @@
     $('#skip-intro').addEventListener('click', skip);
     addEventListener('wheel', skip, { once: true, passive: true }); // anyone already scrolling wants in
     addEventListener('keydown', (e) => { if (e.key === 'Escape') skip(); });
-    setTimeout(skip, 5000); // nobody should get stuck at the door
+    setTimeout(skip, 2200); // nobody should get stuck at the door
   }
 
   /* ---------- start ---------- */

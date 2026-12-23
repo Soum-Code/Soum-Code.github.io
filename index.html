@@ -28,6 +28,7 @@
 
 <!-- Shown by script.js only, so the page is never blocked without it -->
 <div id="enter" hidden>
+  <p><b>P. Somnath Reddy</b><br>Looking for AI and LLM engineering roles</p>
   <button id="hold" type="button">
     <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><circle id="ring" cx="60" cy="60" r="54" pathLength="1"/></svg>
     <span>Hold to enter</span>
@@ -57,7 +58,7 @@
   <section id="home" data-shape="broken" class="stage home">
     <div class="copy">
       <h1>I build LLM agent systems, then check <em>where they fail.</em></h1>
-      <p>I’m Soum. I work in C# and .NET at Saviom, and I’m doing an M.Tech in AI and Data Science at KIIT with LTIMindtree. I’m looking for AI and LLM engineering roles. Every project below has something you can try.</p>
+      <p>I’m Soum. I’ve worked on a live C# and .NET product at Saviom for over three years, and I’m doing an M.Tech in AI and Data Science at KIIT with LTIMindtree. I’m looking for AI and LLM engineering roles. Every project below has something you can try.</p>
       <p class="row"><a class="btn solid" href="#agenttrace">Find a failure</a><a class="btn" href="Somnath-Reddy-CV.pdf" download>Download CV</a></p>
     </div>
   </section>
@@ -114,6 +115,8 @@
         <p>Three layers. Fast MiniLM and DeBERTa-NLI checks run first. Then a Llama 3.1 8B classifier, fine-tuned with 4-bit QLoRA on Kaggle GPUs. A Nemotron 340B judge runs only when confidence drops below 0.70.</p>
         <h4>What we found</h4>
         <p>An ablation on 200 synthetic trajectories put the simple check ahead of the full first layer. That moved the project’s focus to precision and fewer false alarms. It ships as a Docker service with 3 REST endpoints and a live step-by-step UI.</p>
+        <h4>What it doesn’t show</h4>
+        <p>That the bigger models help. In the same test, adding the Llama and Nemotron layers changed neither number. False alarms are still the main problem: flagging every single step would already score 0.27 precision.</p>
       </div>
     </div>
   </section>
@@ -130,7 +133,7 @@
         </fieldset>
         <div class="verdict" aria-live="polite">
           <p data-result="pulse"><strong>1 false alarm in 17.</strong> It also catches all 13 bad answers in the test.</p>
-          <p data-result="pulse.on"><strong>16 false alarms in 17.</strong> It still catches the same 13 bad answers, so the extra signal adds only noise.</p>
+          <p data-result="pulse.on"><strong>16 false alarms in 17.</strong> It still catches the same 13 bad answers, so here the extra signal only hurts.</p>
         </div>
         <p class="row"><a class="btn" href="#agentpulse-case">Read the case</a></p>
       </div>
@@ -146,13 +149,15 @@
         <p class="row"><a class="btn solid" href="https://agentpulse.centralindia.cloudapp.azure.com" target="_blank" rel="noopener">Open the live demo</a><a class="btn" href="https://github.com/Soum-Code/agentpulse" target="_blank" rel="noopener">Code on GitHub</a></p>
       </div>
       <div class="panels">
-        <div class="pair"><p><b>0.06</b> false positive rate without the drift signal</p><p><b>0.94</b> false positive rate with it</p></div>
+        <div class="pair"><p><b>0.06</b> false positive rate without the drift signal (1 of 17)</p><p><b>0.94</b> false positive rate with it (16 of 17)</p></div>
         <h4>The problem</h4>
         <p>In a multi-agent run, you need to know which step is poorly grounded, without slowing the agents down.</p>
         <h4>What I built</h4>
         <p>The hook adds 0.005 ms. Scoring happens separately, in an async MiniLM and DeBERTa-NLI evaluator that runs at 122 ms median. The service has TLS and API-key auth, with a React dashboard on top.</p>
         <h4>What I found</h4>
         <p>With thresholds tuned on a dev split, it reached F1 0.96 on a 30-case test split. Five of those cases turned out to repeat dev cases, so I re-measured on 47 fully held-out ones: F1 0.93 to 0.95. A 7-configuration ablation on the 30 cases caught the drift signal hurting the verdict.</p>
+        <h4>What it doesn’t show</h4>
+        <p>That watching for drift is useless. Drift is a change over time, and these test answers have no time order. The result only says that drift doesn’t belong in this verdict.</p>
       </div>
     </div>
   </section>
@@ -188,7 +193,7 @@
     <div class="case" id="car-case" data-shape="tower" data-dim>
       <div class="sum">
         <h3>Correct math, resting on a false step.</h3>
-        <p>A 2026 study of 93,129 reasoning steps from 25,971 GSM8K solutions.</p>
+        <p>A 2026 study of 93,129 reasoning steps from 25,971 GSM8K solutions by Mistral-7B-SFT, checked again on a stronger model.</p>
         <dl>
           <dt>Models compared</dt><dd>Mistral-7B-SFT and Qwen2.5-7B-Instruct</dd>
           <dt>Statistics</dt><dd>Non-overlapping Wilson intervals</dd>
@@ -196,13 +201,15 @@
         <a class="btn solid" href="https://github.com/Soum-Code/CAR" target="_blank" rel="noopener">Code on GitHub</a>
       </div>
       <div class="panels">
-        <div class="pair"><p><b>69.8%</b> of wrong steps have correct math but rest on a false earlier premise</p><p><b>0.00</b> caught by self-critique, against 0.90 for an independent, task-trained verifier</p></div>
+        <div class="pair"><p><b>78.5%</b> of wrong steps with a sum in them get the sum right. The mistake came earlier</p><p><b>0.00</b> caught by self-critique, against 0.90 for an independent, task-trained verifier</p></div>
         <h4>The problem</h4>
         <p>A step-level verifier looks at one step at a time. If the step’s own math is right, it passes, even when it builds on something false.</p>
         <h4>What I measured</h4>
         <p>How often wrong steps fail this way, and which kinds of verifier can catch them.</p>
         <h4>What I found</h4>
-        <p>The problem gets worse with the stronger model: 78.5% for Mistral-7B-SFT, 90.4% for Qwen2.5-7B-Instruct.</p>
+        <p>The problem gets worse with the stronger model: 78.5% for Mistral-7B-SFT, 90.4% for Qwen2.5-7B-Instruct. A better model makes fewer slips in its sums, so more of what is left is the kind a calculator can’t see.</p>
+        <h4>What it doesn’t show</h4>
+        <p>The Qwen figure rests on only 125 wrong steps from 500 solutions. The 0.90 comes from 1,500 bad and 750 good steps out of the dataset the verifier was trained on, so it may be lower on new problems.</p>
       </div>
     </div>
   </section>
@@ -272,7 +279,7 @@
       <h3>Smaller projects</h3>
       <dl>
         <dt>Semantic search</dt><dd>Finds Amazon reviews by meaning across 50,000 of them, with FAISS and a re-ranker. <a href="https://huggingface.co/spaces/Soum25/semantic-search-engine" target="_blank" rel="noopener">Live demo</a> · <a href="https://github.com/Soum-Code/semantic-search-engine" target="_blank" rel="noopener">Code</a></dd>
-        <dt>RLMs</dt><dd>What happens when an LLM keeps refining its own answer. GPT-2 settled on a wrong one and repeated it word for word. <a href="https://github.com/Soum-Code/RLMs" target="_blank" rel="noopener">Code</a></dd>
+        <dt>RLMs</dt><dd>What happens when an LLM keeps refining its own answer. GPT-2 got it wrong, drifted off the question, then repeated itself word for word. <a href="https://github.com/Soum-Code/RLMs" target="_blank" rel="noopener">Code</a></dd>
       </dl>
       <h3>Skills</h3>
       <dl>
