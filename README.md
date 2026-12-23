@@ -19,6 +19,8 @@ The wheel on the first and last screen is after the ones at Konark. It starts wi
 
 Plain HTML, CSS and WebGL2 with no libraries and no build step. Up to 42,000 particles, lighting, wet-floor reflections and bloom are all in [`script.js`](script.js).
 
+The panels, menu and buttons are liquid glass, drawn inside the 3D scene. The shader reads where each one sits on the page, bends the light at its edges and lets droplets merge as they slide.
+
 The page is normal HTML first, so all the text still shows without WebGL or JavaScript. It respects the reduced-motion setting, and it times the GPU and lowers its resolution on slow machines.
 
 ## Run it

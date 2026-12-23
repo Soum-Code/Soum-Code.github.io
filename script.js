@@ -255,13 +255,54 @@
       c+=max(t-uCut,0.)*w;W+=w;}
     o=vec4(c/W,1.);}`);
 
-  const final = () => program(QUAD, HEAD + NOISE + `in vec2 uv;out vec4 o;uniform sampler2D uTex,uB1,uB2;uniform float uT,uDim;
+  // Last pass: bloom, film curve, and the liquid glass. Every glass panel and button on the page is a rounded box
+  // here, so it bends the real scene behind it. Panels are one layer; buttons and droplets float above them.
+  const GLASS = 30;
+  const final = () => program(QUAD, HEAD + NOISE + `in vec2 uv;out vec4 o;
+  uniform sampler2D uTex,uB1,uB2,uFrost;uniform float uT,uDim;
+  uniform vec4 uBox[${GLASS}];uniform vec3 uPar[${GLASS}];uniform ivec3 uN;uniform vec2 uRes,uG;uniform vec3 uPtr;uniform vec4 uShade;
+  vec3 box(vec2 p,vec4 b,float r){                                  // distance, and the way out
+    vec2 q=p-b.xy,s=vec2(q.x<0.?-1.:1.,q.y<0.?-1.:1.),a=abs(q)-b.zw+r;
+    float l=length(max(a,0.)),d=l+min(max(a.x,a.y),0.)-r;
+    return vec3(d,(l>0.?max(a,0.)/l:(a.x>a.y?vec2(1.,0.):vec2(0.,1.)))*s);
+  }
+  vec3 look(vec2 u){return texture(uTex,u).rgb+texture(uB1,u).rgb*.6+texture(uB2,u).rgb*.95;}
+  float rim(vec3 L,vec2 p,float bz){
+    vec2 l=vec2(-.51,-.86),v=uPtr.xy-p;
+    float a=dot(L.yz,l),s=.16+pow(max(a,0.),2.)*.95+pow(max(-a,0.),3.)*.5+uPtr.z*exp(-dot(v,v)/36000.)*smoothstep(34.,90.,length(v))*.8;
+    float x=clamp(-L.x/bz,0.,1.);
+    return s*(smoothstep(1.5,.3,abs(L.x+1.1))*.72+pow(1.-x,5.)*.2*step(L.x,0.));
+  }
   void main(){
-    vec3 c=texture(uTex,uv).rgb+texture(uB1,uv).rgb*.6+texture(uB2,uv).rgb*.95;
+    vec2 p=vec2(uv.x,1.-uv.y)*uRes;
+    vec3 A=vec3(1e4,0.,0.),B=A;float bzA=24.,bzB=14.,fill=0.;
+    for(int i=0;i<uN.x;i++){vec3 t=box(p,uBox[i],uPar[i].x);if(t.x<A.x)A=t;}
+    for(int i=uN.x;i<uN.y;i++){vec3 t=box(p,uBox[i],uPar[i].x);if(t.x<B.x){B=t;bzB=min(uPar[i].x,16.);fill=uPar[i].y*smoothstep(1.,-1.,t.x);}}
+    for(int i=uN.y;i<uN.z;i++){                                     // droplets melt into what they touch
+      vec3 t=box(p,uBox[i],uPar[i].x);float k=uPar[i].z,h=clamp(.5+.5*(B.x-t.x)/k,0.,1.);
+      B=vec3(mix(B.x,t.x,h)-k*h*(1.-h),mix(B.yz,t.yz,h));bzB=mix(bzB,min(uPar[i].x,20.),h);
+      fill=max(fill,uPar[i].y*smoothstep(k*.3,-k*.3,t.x));
+    }
+    float a=smoothstep(.8,-.8,A.x)*uG.x,b=smoothstep(.8,-.8,B.x)*uG.y;
+    vec2 bend=-A.yz*pow(1.-clamp(-A.x/bzA,0.,1.),2.4)*54.*a-B.yz*pow(1.-clamp(-B.x/bzB,0.,1.),2.)*26.*b;
+    bend*=vec2(1.,-1.)/uRes;
+    vec3 c=look(uv+bend);
+    if(a+b>0.){
+      c.r=look(uv+bend*.8).r;c.b=look(uv+bend*1.2).b;                // red and blue bend differently
+      vec3 f=texture(uFrost,uv+bend).rgb+texture(uB2,uv+bend).rgb*.9;
+      c=mix(c,f,max(a*.9,b*.3));
+    }
     c*=mix(1.,.62,smoothstep(.3,.95,length(uv-.5)*1.3));
     c*=uDim*.80;
     c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);                        // filmic curve
     c=pow(clamp(c,0.,1.),vec3(1./2.0));
+    vec2 q=(p-uShade.xy)/uShade.zw;                                // shade behind the text on the first and last screens
+    c=mix(c,vec3(.020,.027,.047),uShade.z<0.?smoothstep(0.,.46,(p.y-uShade.y)/uShade.w)*.88:.86*smoothstep(1.,.12,length(q)));
+    c*=1.-.38*uG.x*exp(-max(A.x,0.)/20.)*(1.-a);                   // soft shadow under the panels
+    c=mix(c,c*.46+vec3(.020,.028,.046),a);
+    c+=b*vec3(.050,.060,.080);
+    c=mix(c,vec3(.905,.928,.962),fill*b);
+    c+=vec3(.80,.90,1.)*(rim(A,p,bzA)*uG.x*(1.-b)+rim(B,p,bzB)*uG.y*(1.-fill*.6));
     c+=(hash(uv*917.+fract(uT))-.5)*.022;                          // grain, hides banding in the dark
     o=vec4(max(c,vec3(.016,.022,.038)),1.);
   }`);
@@ -536,9 +577,76 @@
       return r;
     });
     const q = (d) => [Math.max(2, (w / d) | 0), Math.max(2, (h / d) | 0)];
-    const t = { ms, rb, scene: target(w, h), a: target(...q(4)), b: target(...q(4)), c: target(...q(12)), d: target(...q(12)) };
-    t.all = [t.scene, t.a, t.b, t.c, t.d];
+    const t = { ms, rb, scene: target(w, h), a: target(...q(4)), b: target(...q(4)), c: target(...q(12)), d: target(...q(12)), e: target(...q(4)), f: target(...q(4)), g: target(...q(8)), h: target(...q(8)) };
+    t.all = [t.scene, t.a, t.b, t.c, t.d, t.e, t.f, t.g, t.h];
     fbo = t;
+  }
+
+  /* ---------- liquid glass: reads where the page's panels and buttons are, every frame ---------- */
+
+  const slabs = [...document.querySelectorAll('.play, .sum, .panels, .top nav')];
+  const pills = [...document.querySelectorAll('main .btn, fieldset:not(.line) label')];
+  const run = $('.run'), nav = header.querySelector('nav'), lens = $('#hold');
+  // A droplet slides to its target like a spring. It moves inside `home`, so scrolling never shakes it.
+  const drops = [
+    { home: nav, to: () => nav.querySelector('[aria-current]'), fill: 0.1 },
+    { home: run, to: () => (picked === null ? null : run.children[picked]), fill: 0.05, r: 12 },
+    ...[...document.querySelectorAll('fieldset')].map((f) => ({ home: f, to: () => { const i = f.querySelector(':checked'); return i && i.parentElement; }, fill: f.matches('.line') ? 0.1 : 0.94 })),
+  ];
+  const homes = [...document.querySelectorAll('.home')];
+  const warm = new WeakMap(); // how lit each button is, eased
+  const ptr = { x: -999, y: -999, on: 0, goal: 0, tx: -999, ty: -999, vx: 0, vy: 0 };
+  const boxes = new Float32Array(GLASS * 4), pars = new Float32Array(GLASS * 3);
+  let glassDt = 0;
+
+  function pour(u) {
+    const dt = Math.min(glassDt, 0.034), vh = canvas.clientHeight; glassDt = 0;
+    let n = 0;
+    const put = (x, y, w, h, r, fill = 0, k = 4) => {
+      if (n >= GLASS || w < 1 || y + h < -60 || y > vh + 60) return;
+      boxes.set([x + w / 2, y + h / 2, w / 2, h / 2], n * 4); pars.set([Math.min(r, w / 2, h / 2), fill, k], n * 3); n++;
+    };
+    const rect = (el) => el.getBoundingClientRect();
+    const count = [0, 0, 0];
+    if (S.burst < 1) { // the door is a lens; opening it, the lens swells past the edges of the screen
+      const q = rect(lens), g = q.width * ease(S.burst) * 9;
+      if (q.width) S.door = [q.left, q.top, q.width];
+      if (S.door) put(S.door[0] - g / 2, S.door[1] - g / 2, S.door[2] + g, S.door[2] + g, 9999);
+      count[1] = count[2] = n;
+    } else {
+      const phone = innerWidth <= 900;
+      slabs.forEach((el) => { if (phone && el === nav) return; const q = rect(el); put(q.left, q.top, q.width, q.height, el === nav ? 22 : phone ? 24 : 30); });
+      count[0] = n;
+      pills.forEach((el) => {
+        const q = rect(el); if (!q.width || q.bottom < -60 || q.top > vh + 60) return;
+        const goal = el.matches('.solid') ? 0.94 : el.matches('.btn:hover') ? 0.9 : 0;
+        const v = mix(warm.get(el) ?? goal, goal, still ? 1 : 1 - Math.exp(-dt * 12)); warm.set(el, v);
+        put(q.left, q.top, q.width, q.height, 99, v);
+      });
+      count[1] = n;
+      drops.forEach((d) => {
+        if (phone && d.home === nav) return;
+        const el = d.to(), H = rect(d.home);
+        if (!H.width || H.bottom < -80 || H.top > vh + 80) return;
+        if (el) { const q = rect(el); d.goal = [q.left - H.left, q.top - H.top, q.width, q.height]; }
+        if (!d.goal) return;
+        if (!d.at || still) { d.at = [...d.goal]; d.v = [0, 0, 0, 0]; d.size = d.size ?? 0; }
+        for (let k = 0; k < 4; k++) { d.v[k] += ((d.goal[k] - d.at[k]) * 210 - d.v[k] * 21) * dt; d.at[k] += d.v[k] * dt; }
+        d.size = mix(d.size, el ? 1 : 0, still ? 1 : 1 - Math.exp(-dt * 11));
+        if (d.size < 0.02) { d.at = null; return; }
+        const fast = Math.min(26, Math.hypot(d.v[0], d.v[1]) * 0.05), pad = (1 - d.size) * d.at[3] * 0.5;
+        put(H.left + d.at[0] + pad, H.top + d.at[1] + pad, d.at[2] - pad * 2, d.at[3] - pad * 2, d.r || 99, d.fill * d.size, 3 + fast);
+      });
+      if (ptr.on > 0.02) { const r = 32 * ptr.on; put(ptr.x - r, ptr.y - r, r * 2, r * 2, 99, 0, 26); }
+      count[2] = n;
+    }
+    gl.uniform4fv(u.uBox, boxes); gl.uniform3fv(u.uPar, pars); gl.uniform3i(u.uN, ...count);
+    const home = homes.map(rect).find((q) => q.bottom > 0 && q.top < vh), W = innerWidth, y = home && home.top, H = home && home.height;
+    if (!home) gl.uniform4f(u.uShade, -1e5, -1e5, 1, 1);
+    else if (W <= 900) gl.uniform4f(u.uShade, 0, y + H * 0.38, -1, H * 0.62);
+    else gl.uniform4f(u.uShade, home.left + W * 0.09 + (vh <= 780 ? 170 : 0), y + H * 0.85, W * 0.46, H * 0.56);
+    gl.uniform2f(u.uRes, canvas.clientWidth, vh); gl.uniform2f(u.uG, S.glass, S.burst < 1 ? S.build ** 0.3 * (1 - S.burst) + (entered ? 0 : 0.6 * (1 - S.build ** 0.3)) : S.glass);
+    gl.uniform3f(u.uPtr, ptr.tx, ptr.ty, ptr.on);
   }
 
   /* ---------- state ---------- */
@@ -550,7 +658,7 @@
   };
   const lookOf = (name) => looks[name.split('.')[0]];
   const calm = ['whole', 'trace', 'sheet', 'sheet.a']; // nothing has failed here, so no red light
-  const S = { build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, tint: [...looks.broken.tint], bad: 1, gain: 1, hush: 1, pick: 0, at: [0, 0, 0] };
+  const S = { build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, tint: [...looks.broken.tint], bad: 1, gain: 1, hush: 1, pick: 0, at: [0, 0, 0], burst: 0, glass: 0 };
   const goal = { dim: 1, hush: 1, sx: 0, sy: 0, mx: 0, my: 0, push: 0 };
   let entered = false, holding = false, auto = false, T = 0, last = 0, raf = 0;
 
@@ -576,13 +684,13 @@
     if (!current) return;
     const tall = innerWidth <= 900 || innerWidth < innerHeight;
     const text = 'dim' in current.dataset; // reading: the scene steps back, the grains most of all
-    goal.dim = text ? 0.13 : 1; goal.hush = text ? 0.3 : 1;
+    goal.dim = text ? 0.42 : 1; goal.hush = text ? 0.5 : 1;
     goal.sx = tall ? 0 : current.classList.contains('home') ? 0.36 : text ? -0.1 : lookOf(shapeName).sx || -0.28;
     goal.sy = tall ? (current.classList.contains('home') ? 0.46 : 0.34) : 0;
     if (still) { settle(); draw(); }
   }
   function settle() {
-    S.build = S.solid = S.on = 1; S.dim = goal.dim; S.hush = goal.hush; S.sx = goal.sx; S.sy = goal.sy;
+    S.build = S.solid = S.on = S.burst = S.glass = 1; S.dim = goal.dim; S.hush = goal.hush; S.sx = goal.sx; S.sy = goal.sy;
     const look = lookOf(shapeName);
     S.yaw = look.yaw; S.gain = look.gain || 1; S.tint = [...look.tint]; S.bad = calm.includes(shapeName) ? 0 : 1;
   }
@@ -590,13 +698,17 @@
   /* ---------- frame ---------- */
 
   function step(dt) {
-    T += dt;
+    T += dt; glassDt = dt;
+    ptr.on = mix(ptr.on, ptr.goal, 1 - Math.exp(-dt * 9));
+    for (const c of ['x', 'y']) { const v = 'v' + c; ptr[v] += ((ptr['t' + c] - ptr[c]) * 190 - ptr[v] * 20) * Math.min(dt, 0.034); ptr[c] += ptr[v] * Math.min(dt, 0.034); }
     if (!entered) {
       S.build = clamp(S.build + (holding || auto ? dt / (auto ? 0.8 : 1.5) : -dt / 0.8));
       $('#ring').style.strokeDashoffset = 1 - S.build;
       if (S.build >= 1) finishIntro();
     } else {
       S.build = 1;
+      S.burst = clamp(S.burst + dt / 0.75);
+      if (S.burst === 1) S.glass = clamp(S.glass + dt / 0.9);
       S.solid = clamp(S.solid + dt / 2.2);
       if (S.solid > 0.3) S.on = clamp(S.on + dt / 2.4);
     }
@@ -688,9 +800,12 @@
     };
     pass(fbo.scene, fbo.a, 1, 0, 0.12); pass(fbo.a, fbo.b, 0, 1, 0);
     pass(fbo.b, fbo.c, 1, 0, 0); pass(fbo.c, fbo.d, 0, 1, 0);
+    pass(fbo.scene, fbo.e, 1, 0, 0); pass(fbo.e, fbo.f, 0, 1, 0); // frosted view, for behind the glass
+    pass(fbo.f, fbo.g, 1, 0, 0); pass(fbo.g, fbo.h, 0, 1, 0);
     u = use(P.final); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
-    [[fbo.scene, 'uTex'], [fbo.b, 'uB1'], [fbo.d, 'uB2']].forEach(([t, n], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(u[n], i); });
+    [[fbo.scene, 'uTex'], [fbo.b, 'uB1'], [fbo.d, 'uB2'], [fbo.h, 'uFrost']].forEach(([t, n], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(u[n], i); });
     gl.uniform1f(u.uDim, S.dim);
+    pour(u);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -713,7 +828,7 @@
     best = Math.min(best, performance.now() - t);
     if (count % 200 === 5 && best > 15) quality = Math.max(0.7, Math.min(quality, devicePixelRatio || 1) * Math.sqrt(12 / best));
   }
-  function run() { cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame); }
+  function start() { cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame); }
 
   /* ---------- entry ---------- */
 
@@ -729,11 +844,11 @@
   }
   function openIntro() {
     enter.hidden = false; document.body.classList.add('intro'); main.inert = header.inert = true;
-    const hold = $('#hold'), start = () => { holding = true; }, stop = () => { holding = false; }, skip = () => { auto = true; };
-    hold.addEventListener('pointerdown', start);
+    const hold = $('#hold'), press = () => { holding = true; }, stop = () => { holding = false; }, skip = () => { auto = true; };
+    hold.addEventListener('pointerdown', press);
     ['pointerup', 'pointercancel'].forEach((e) => addEventListener(e, stop));
     hold.addEventListener('contextmenu', (e) => e.preventDefault());
-    hold.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') start(); });
+    hold.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') press(); });
     hold.addEventListener('keyup', stop); hold.addEventListener('blur', stop);
     hold.addEventListener('click', (e) => { if (e.detail === 0 && !e.pointerType) auto = auto || S.build === 0; }); // screen readers send a bare click
     $('#skip-intro').addEventListener('click', skip);
@@ -746,23 +861,32 @@
 
   try { setup(); resize(); } catch (e) { console.warn('3D scene off:', e.message); canvas.remove(); onZone = () => {}; readZone(); return; }
 
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); });
-  canvas.addEventListener('webglcontextrestored', () => { half && gl.getExtension('EXT_color_buffer_float'); setup(); still ? draw() : run(); });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); document.documentElement.classList.remove('gl'); });
+  canvas.addEventListener('webglcontextrestored', () => { half && gl.getExtension('EXT_color_buffer_float'); setup(); document.documentElement.classList.add('gl'); still ? draw() : start(); });
 
   addEventListener('resize', () => { if (entered) place(); });
   if (!still) {
-    addEventListener('pointermove', (e) => { goal.mx = (e.clientX / innerWidth) * 2 - 1; goal.my = 1 - (e.clientY / innerHeight) * 2; goal.push = 1; }, { passive: true });
-    document.addEventListener('pointerleave', () => { goal.push = 0; });
+    addEventListener('pointermove', (e) => { goal.mx = (e.clientX / innerWidth) * 2 - 1; goal.my = 1 - (e.clientY / innerHeight) * 2; goal.push = 1;
+      if (e.pointerType !== 'mouse') return;
+      if (!ptr.goal) { ptr.x = e.clientX; ptr.y = e.clientY; ptr.vx = ptr.vy = 0; }
+      ptr.tx = e.clientX; ptr.ty = e.clientY; ptr.goal = 1;
+    }, { passive: true });
+    document.addEventListener('pointerleave', () => { goal.push = 0; ptr.goal = 0; });
     addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') goal.push = 0; });
-    document.addEventListener('visibilitychange', () => (document.hidden ? cancelAnimationFrame(raf) : run()));
+    document.addEventListener('visibilitychange', () => (document.hidden ? cancelAnimationFrame(raf) : start()));
   }
 
   let seen = false;
   try { seen = !!sessionStorage.getItem('entered'); } catch { /* private mode */ }
   readZone();
-  if (still) { entered = true; settle(); draw(); return; }
-  if (seen || location.hash || scrollY > 40) { entered = true; S.build = 1; S.solid = 0.6; } else openIntro();
+  document.documentElement.classList.add('gl');
+  if (still) {
+    entered = true; settle(); draw();
+    ['scroll', 'resize', 'change', 'click', 'mouseover'].forEach((e) => addEventListener(e, () => requestAnimationFrame(draw), { passive: true }));
+    return;
+  }
+  if (seen || location.hash || scrollY > 40) { entered = true; S.build = S.burst = S.glass = 1; S.solid = 0.6; } else openIntro();
   S.sx = goal.sx; S.sy = goal.sy;
   if (!entered) S.sx = goal.sx = S.sy = goal.sy = 0; // the building goes up centred, then slides into place
-  run();
+  start();
 })();
