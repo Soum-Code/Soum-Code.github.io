@@ -234,7 +234,8 @@
     if(amb<.5)p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);
     p.y+=2.7;
     vec2 d=p.xy-uMouse.xy;float k=exp(-dot(d,d)*3.2)*uMouse.z*(1.-amb);
-    p.xy+=normalize(d+1e-4)*k*.42;p.z+=k*(aS.x-.35)*1.3;
+    float turn=h.x+uT*(aS.y-.5)*1.6;                                   // near the mouse each grain drifts its own way, so no hole opens
+    p.xy+=vec2(cos(turn),sin(turn))*k*(.03+.24*aS.y);p.z+=k*(aS.x-.35)*1.3;
     if(uFlip>.5)p.y=-p.y;
     gl_Position=uVP*vec4(p,1.);
     float w=gl_Position.w,size=mix(.6,1.9,aS.z*aS.z*aS.z)*(1.+.5*f*(1.-amb));
@@ -602,15 +603,21 @@
   const drop = { at: 0, v: 0, to: null }; // the phone menu: a drop that pours out of its button
   let glassDt = 0;
 
-  // The page's text scrolls under the Menu button, and the scene is behind that text. So the button carries
+  // The page's text scrolls under the header buttons, and the scene is behind that text. So each button carries
   // its own copy of the glass, taken from the finished frame.
-  const chip = document.createElement('canvas'), chipCtx = chip.getContext('2d');
-  menu.prepend(chip);
+  const chips = [...header.querySelectorAll('.btn')].map((btn) => {
+    const chip = document.createElement('canvas');
+    btn.prepend(chip);
+    return { btn, chip, ctx: chip.getContext('2d') };
+  });
   function copyGlass() {
-    const q = menu.getBoundingClientRect(), k = canvas.width / canvas.clientWidth, w = Math.round(q.width * k), h = Math.round(q.height * k);
-    if (!w) return;
-    if (chip.width !== w || chip.height !== h) { chip.width = w; chip.height = h; }
-    chipCtx.drawImage(canvas, q.left * k, q.top * k, q.width * k, q.height * k, 0, 0, w, h);
+    const k = canvas.width / canvas.clientWidth;
+    chips.forEach(({ btn, chip, ctx }) => {
+      const q = btn.getBoundingClientRect(), w = Math.round(q.width * k), h = Math.round(q.height * k);
+      if (!w) return;
+      if (chip.width !== w || chip.height !== h) { chip.width = w; chip.height = h; }
+      ctx.drawImage(canvas, q.left * k, q.top * k, q.width * k, q.height * k, 0, 0, w, h);
+    });
   }
 
   function pour(u) {
@@ -637,13 +644,14 @@
       }
       if (page > 0) slabs.forEach((el) => { if (phone && el === nav) return; const q = rect(el); put(q.left, q.top, q.width, q.height, el === nav ? 22 : phone ? 24 : 30, 0, page); });
       count[0] = n;
-      if (phone) { const q = rect(menu); put(q.left, q.top, q.width, q.height, 99); }
-      if (page > 0) pills.forEach((el) => {
+      const pill = (el, k) => {
         const q = rect(el); if (!q.width || q.bottom < -60 || q.top > vh + 60) return;
         const goal = el.matches('.solid') ? 0.94 : hovers && el.matches('.btn:hover') ? 0.9 : 0;
         const v = mix(warm.get(el) ?? goal, goal, still ? 1 : 1 - Math.exp(-dt * 12)); warm.set(el, v);
-        put(q.left, q.top, q.width, q.height, 99, v, page);
-      });
+        put(q.left, q.top, q.width, q.height, 99, v, k);
+      };
+      chips.forEach((c) => pill(c.btn, 1));
+      if (page > 0) pills.forEach((el) => pill(el, page));
       count[1] = n;
       drops.forEach((d) => {
         const mine = d.home === nav, el = phone && mine !== open ? null : d.to(), H = rect(d.home), q = el && rect(el), on = q && q.width > 0;

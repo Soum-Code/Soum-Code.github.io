@@ -45,6 +45,9 @@ a{color:inherit}
 .gl .home::before{display:none}
 .gl .play,.gl .sum,.gl .panels,.gl .top nav,.gl main .btn,.gl fieldset:not(.line) label{background:none;border-color:transparent}
 .top .btn{background:linear-gradient(160deg,rgba(200,220,255,.2),rgba(120,145,190,.1));backdrop-filter:blur(14px) saturate(1.5);-webkit-backdrop-filter:blur(14px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(235,245,255,.42),inset 0 -1px 0 rgba(235,245,255,.14),0 6px 22px rgba(0,0,0,.35)}
+.gl .top .btn{position:relative;isolation:isolate;background:none;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+.btn canvas{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);z-index:-1;border-radius:99px}
+html:not(.gl) .btn canvas{display:none}
 @media (hover:hover){.btn:hover{background:var(--text);border-color:var(--text);color:var(--night)}button.btn:hover{color:var(--night)}}
 .btn.solid{background:var(--text);border-color:var(--text);color:var(--night)}
 .btn.solid:hover{background:#fff}
@@ -159,9 +162,6 @@ button.btn{color:var(--text);font:inherit;font-weight:500;cursor:pointer}
   .gl .open::before{opacity:0}
   .gl .open nav{background:none!important;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
   .gl .open nav a{background:none;color:var(--text);text-shadow:0 0 10px var(--night),0 0 4px var(--night);animation:drip .3s .1s both}
-  .gl #menu{position:relative;isolation:isolate;background:none;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;color:var(--text)}
-  #menu canvas{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);z-index:-1;border-radius:99px}
-  html:not(.gl) #menu canvas{display:none}
   @keyframes drip{from{opacity:0;transform:translateY(-10px)}}
   #menu:not([hidden]),.phone{display:inline-block!important}
   .top a.btn{display:none}
