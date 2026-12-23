@@ -15,7 +15,7 @@
   // Which section is in the middle of the screen drives the menu, the shape and the dimming.
   const zones = [...document.querySelectorAll('[data-shape]')];
   const links = [...header.querySelectorAll('nav a')];
-  let zone = null, onZone = () => {};
+  let zone = null, onZone = () => {}, onMenu = () => {};
 
   function readZone() {
     const mid = innerHeight * 0.55;
@@ -87,10 +87,10 @@
 
   // Phone menu
   const menu = $('#menu');
-  const openMenu = (on) => { header.classList.toggle('open', on); menu.setAttribute('aria-expanded', on); };
+  const openMenu = (on) => { if (on === header.classList.contains('open')) return; header.classList.toggle('open', on); menu.setAttribute('aria-expanded', on); onMenu(); };
   menu.hidden = false;
   menu.addEventListener('click', () => openMenu(!header.classList.contains('open')));
-  header.querySelector('nav').addEventListener('click', () => openMenu(false));
+  document.addEventListener('click', (e) => { if (!menu.contains(e.target)) openMenu(false); }); // a link, or anywhere outside
   addEventListener('keydown', (e) => { if (e.key === 'Escape') openMenu(false); });
 
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -275,34 +275,35 @@
   }
   void main(){
     vec2 p=vec2(uv.x,1.-uv.y)*uRes;
-    vec3 A=vec3(1e4,0.,0.),B=A;float bzA=24.,bzB=14.,fill=0.;
-    for(int i=0;i<uN.x;i++){vec3 t=box(p,uBox[i],uPar[i].x);if(t.x<A.x)A=t;}
-    for(int i=uN.x;i<uN.y;i++){vec3 t=box(p,uBox[i],uPar[i].x);if(t.x<B.x){B=t;bzB=min(uPar[i].x,16.);fill=uPar[i].y*smoothstep(1.,-1.,t.x);}}
+    vec3 A=vec3(1e4,0.,0.),B=A;float bzA=24.,bzB=14.,fill=0.,sA=1.,sB=1.,clear=0.;           // sA, sB: how solid the glass is
+    for(int i=0;i<uN.x;i++){vec3 t=box(p,uBox[i],uPar[i].x);if(t.x<A.x){A=t;sA=uPar[i].z;clear=uPar[i].y;}}
+    for(int i=uN.x;i<uN.y;i++){vec3 t=box(p,uBox[i],uPar[i].x);if(t.x<B.x){B=t;sB=uPar[i].z;bzB=min(uPar[i].x,16.);fill=uPar[i].y*smoothstep(1.,-1.,t.x);}}
     for(int i=uN.y;i<uN.z;i++){                                     // droplets melt into what they touch
       vec3 t=box(p,uBox[i],uPar[i].x);float k=uPar[i].z,h=clamp(.5+.5*(B.x-t.x)/k,0.,1.);
-      B=vec3(mix(B.x,t.x,h)-k*h*(1.-h),mix(B.yz,t.yz,h));bzB=mix(bzB,min(uPar[i].x,20.),h);
+      B=vec3(mix(B.x,t.x,h)-k*h*(1.-h),mix(B.yz,t.yz,h));bzB=mix(bzB,min(uPar[i].x,20.),h);sB=mix(sB,1.,h);
       fill=max(fill,uPar[i].y*smoothstep(k*.3,-k*.3,t.x));
     }
-    float a=smoothstep(.8,-.8,A.x)*uG.x,b=smoothstep(.8,-.8,B.x)*uG.y;
+    sA*=uG.x;sB*=uG.y;
+    float a=smoothstep(.8,-.8,A.x)*sA,b=smoothstep(.8,-.8,B.x)*sB;
     vec2 bend=-A.yz*pow(1.-clamp(-A.x/bzA,0.,1.),2.4)*54.*a-B.yz*pow(1.-clamp(-B.x/bzB,0.,1.),2.)*26.*b;
     bend*=vec2(1.,-1.)/uRes;
     vec3 c=look(uv+bend);
     if(a+b>0.){
       c.r=look(uv+bend*.8).r;c.b=look(uv+bend*1.2).b;                // red and blue bend differently
       vec3 f=texture(uFrost,uv+bend).rgb+texture(uB2,uv+bend).rgb*.9;
-      c=mix(c,f,max(a*.9,b*.3));
+      c=mix(c,f,max(a*(.9-clear),b*.3));
     }
     c*=mix(1.,.62,smoothstep(.3,.95,length(uv-.5)*1.3));
     c*=uDim*.80;
     c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);                        // filmic curve
     c=pow(clamp(c,0.,1.),vec3(1./2.0));
     vec2 q=(p-uShade.xy)/uShade.zw;                                // shade behind the text on the first and last screens
-    c=mix(c,vec3(.020,.027,.047),uShade.z<0.?smoothstep(0.,.46,(p.y-uShade.y)/uShade.w)*.88:.86*smoothstep(1.,.12,length(q)));
-    c*=1.-.38*uG.x*exp(-max(A.x,0.)/20.)*(1.-a);                   // soft shadow under the panels
-    c=mix(c,c*.46+vec3(.020,.028,.046),a);
+    c=mix(c,vec3(.020,.027,.047),uShade.z<0.?smoothstep(0.,.46,(p.y-uShade.y)/uShade.w)*-.88*uShade.z:.86*smoothstep(1.,.12,length(q)));
+    c*=1.-.38*sA*exp(-max(A.x,0.)/20.)*(1.-a);                   // soft shadow under the panels
+    c=mix(c,c*(.46+clear*.2)+vec3(.020,.028,.046),a);
     c+=b*vec3(.050,.060,.080);
     c=mix(c,vec3(.905,.928,.962),fill*b);
-    c+=vec3(.80,.90,1.)*(rim(A,p,bzA)*uG.x*(1.-b)+rim(B,p,bzB)*uG.y*(1.-fill*.6));
+    c+=vec3(.80,.90,1.)*(rim(A,p,bzA)*sA*(1.-b)+rim(B,p,bzB)*sB*(1.-fill*.6));
     c+=(hash(uv*917.+fract(uT))-.5)*.022;                          // grain, hides banding in the dark
     o=vec4(max(c,vec3(.016,.022,.038)),1.);
   }`);
@@ -593,46 +594,55 @@
     { home: run, to: () => (picked === null ? null : run.children[picked]), fill: 0.05, r: 12 },
     ...[...document.querySelectorAll('fieldset')].map((f) => ({ home: f, to: () => { const i = f.querySelector(':checked'); return i && i.parentElement; }, fill: f.matches('.line') ? 0.1 : 0.94 })),
   ];
+  const hovers = matchMedia('(hover:hover)').matches; // a tap leaves :hover stuck on phones
   const homes = [...document.querySelectorAll('.home')];
   const warm = new WeakMap(); // how lit each button is, eased
   const ptr = { x: -999, y: -999, on: 0, goal: 0, tx: -999, ty: -999, vx: 0, vy: 0 };
   const boxes = new Float32Array(GLASS * 4), pars = new Float32Array(GLASS * 3);
+  const drop = { at: 0, v: 0, to: null }; // the phone menu: a drop that pours out of its button
   let glassDt = 0;
 
   function pour(u) {
     const dt = Math.min(glassDt, 0.034), vh = canvas.clientHeight; glassDt = 0;
     let n = 0;
-    const put = (x, y, w, h, r, fill = 0, k = 4) => {
+    const put = (x, y, w, h, r, fill = 0, k = 1) => { // fill: how white (for a panel, how clear). k: strength of a panel or button, stickiness of a droplet
       if (n >= GLASS || w < 1 || y + h < -60 || y > vh + 60) return;
       boxes.set([x + w / 2, y + h / 2, w / 2, h / 2], n * 4); pars.set([Math.min(r, w / 2, h / 2), fill, k], n * 3); n++;
     };
     const rect = (el) => el.getBoundingClientRect();
-    const count = [0, 0, 0];
+    const count = [0, 0, 0], phone = innerWidth <= 900, open = phone && header.classList.contains('open');
+    const page = phone ? clamp(1 - drop.at * 2.5) : 1; // the page's own glass clears away while the menu is open
     if (S.burst < 1) { // the door is a lens; opening it, the lens swells past the edges of the screen
       const q = rect(lens), g = q.width * ease(S.burst) * 9;
       if (q.width) S.door = [q.left, q.top, q.width];
       if (S.door) put(S.door[0] - g / 2, S.door[1] - g / 2, S.door[2] + g, S.door[2] + g, 9999);
       count[1] = count[2] = n;
     } else {
-      const phone = innerWidth <= 900;
-      slabs.forEach((el) => { if (phone && el === nav) return; const q = rect(el); put(q.left, q.top, q.width, q.height, el === nav ? 22 : phone ? 24 : 30); });
+      if (open) drop.to = rect(nav);
+      if (still) drop.at = +open; else { drop.v += ((open - drop.at) * 190 - drop.v * 21) * dt; drop.at += drop.v * dt; }
+      if (phone && drop.to && drop.at > 0.02) {
+        const m = drop.at, a = rect(menu), b = drop.to, w = Math.max(20, mix(a.width, b.width, m)), h = Math.max(20, mix(a.height, b.height, m));
+        put(mix(a.right, b.right, m) - w, mix(a.top, b.top, m), w, h, 28, 0.5, clamp(m * 5 - 0.4));
+      }
+      if (page > 0) slabs.forEach((el) => { if (phone && el === nav) return; const q = rect(el); put(q.left, q.top, q.width, q.height, el === nav ? 22 : phone ? 24 : 30, 0, page); });
       count[0] = n;
-      pills.forEach((el) => {
+      if (phone && drop.at > 0.02) { const q = rect(menu); put(q.left, q.top, q.width, q.height, 99, 0, clamp(drop.at * 3)); }
+      if (page > 0) pills.forEach((el) => {
         const q = rect(el); if (!q.width || q.bottom < -60 || q.top > vh + 60) return;
-        const goal = el.matches('.solid') ? 0.94 : el.matches('.btn:hover') ? 0.9 : 0;
+        const goal = el.matches('.solid') ? 0.94 : hovers && el.matches('.btn:hover') ? 0.9 : 0;
         const v = mix(warm.get(el) ?? goal, goal, still ? 1 : 1 - Math.exp(-dt * 12)); warm.set(el, v);
-        put(q.left, q.top, q.width, q.height, 99, v);
+        put(q.left, q.top, q.width, q.height, 99, v, page);
       });
       count[1] = n;
       drops.forEach((d) => {
-        if (phone && d.home === nav) return;
-        const el = d.to(), H = rect(d.home);
+        const mine = d.home === nav, el = phone && mine !== open ? null : d.to(), H = rect(d.home), q = el && rect(el), on = q && q.width > 0;
+        if (mine && phone && drop.at < 0.6) { d.at = null; d.size = 0; return; }
         if (!H.width || H.bottom < -80 || H.top > vh + 80) return;
-        if (el) { const q = rect(el); d.goal = [q.left - H.left, q.top - H.top, q.width, q.height]; }
+        if (on) { d.goal = [q.left - H.left, q.top - H.top, q.width, q.height]; }
         if (!d.goal) return;
         if (!d.at || still) { d.at = [...d.goal]; d.v = [0, 0, 0, 0]; d.size = d.size ?? 0; }
         for (let k = 0; k < 4; k++) { d.v[k] += ((d.goal[k] - d.at[k]) * 210 - d.v[k] * 21) * dt; d.at[k] += d.v[k] * dt; }
-        d.size = mix(d.size, el ? 1 : 0, still ? 1 : 1 - Math.exp(-dt * 11));
+        d.size = mix(d.size, on ? 1 : 0, still ? 1 : 1 - Math.exp(-dt * 11));
         if (d.size < 0.02) { d.at = null; return; }
         const fast = Math.min(26, Math.hypot(d.v[0], d.v[1]) * 0.05), pad = (1 - d.size) * d.at[3] * 0.5;
         put(H.left + d.at[0] + pad, H.top + d.at[1] + pad, d.at[2] - pad * 2, d.at[3] - pad * 2, d.r || 99, d.fill * d.size, 3 + fast);
@@ -643,7 +653,7 @@
     gl.uniform4fv(u.uBox, boxes); gl.uniform3fv(u.uPar, pars); gl.uniform3i(u.uN, ...count);
     const home = homes.map(rect).find((q) => q.bottom > 0 && q.top < vh), W = innerWidth, y = home && home.top, H = home && home.height;
     if (!home) gl.uniform4f(u.uShade, -1e5, -1e5, 1, 1);
-    else if (W <= 900) gl.uniform4f(u.uShade, 0, y + H * 0.38, -1, H * 0.62);
+    else if (W <= 900) gl.uniform4f(u.uShade, 0, y + H * 0.38, Math.min(-0.001, -page), H * 0.62);
     else gl.uniform4f(u.uShade, home.left + W * 0.09 + (vh <= 780 ? 170 : 0), y + H * 0.85, W * 0.46, H * 0.56);
     gl.uniform2f(u.uRes, canvas.clientWidth, vh); gl.uniform2f(u.uG, S.glass, S.burst < 1 ? S.build ** 0.3 * (1 - S.burst) + (entered ? 0 : 0.6 * (1 - S.build ** 0.3)) : S.glass);
     gl.uniform3f(u.uPtr, ptr.tx, ptr.ty, ptr.on);
@@ -683,12 +693,13 @@
   function place() {
     if (!current) return;
     const tall = innerWidth <= 900 || innerWidth < innerHeight;
-    const text = 'dim' in current.dataset; // reading: the scene steps back, the grains most of all
+    const text = 'dim' in current.dataset && !header.classList.contains('open'); // reading: the scene steps back, the grains most of all
     goal.dim = text ? 0.42 : 1; goal.hush = text ? 0.5 : 1;
     goal.sx = tall ? 0 : current.classList.contains('home') ? 0.36 : text ? -0.1 : lookOf(shapeName).sx || -0.28;
     goal.sy = tall ? (current.classList.contains('home') ? 0.46 : 0.34) : 0;
     if (still) { settle(); draw(); }
   }
+  onMenu = place; // with the menu open there is no text to read, so the scene brightens
   function settle() {
     S.build = S.solid = S.on = S.burst = S.glass = 1; S.dim = goal.dim; S.hush = goal.hush; S.sx = goal.sx; S.sy = goal.sy;
     const look = lookOf(shapeName);

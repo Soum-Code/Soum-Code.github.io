@@ -45,7 +45,7 @@ a{color:inherit}
 .gl .home::before{display:none}
 .gl .play,.gl .sum,.gl .panels,.gl .top nav,.gl main .btn,.gl fieldset:not(.line) label{background:none;border-color:transparent}
 .top .btn{background:linear-gradient(160deg,rgba(200,220,255,.2),rgba(120,145,190,.1));backdrop-filter:blur(14px) saturate(1.5);-webkit-backdrop-filter:blur(14px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(235,245,255,.42),inset 0 -1px 0 rgba(235,245,255,.14),0 6px 22px rgba(0,0,0,.35)}
-.btn:hover{background:var(--text);border-color:var(--text);color:var(--night)}
+@media (hover:hover){.btn:hover{background:var(--text);border-color:var(--text);color:var(--night)}button.btn:hover{color:var(--night)}}
 .btn.solid{background:var(--text);border-color:var(--text);color:var(--night)}
 .btn.solid:hover{background:#fff}
 .row{display:flex;flex-wrap:wrap;gap:12px}
@@ -146,7 +146,6 @@ figcaption b{font-size:1.2rem;font-weight:600}
 .key li{display:flex;gap:10px}
 .key i{flex:none;width:13px;height:13px;border-radius:2px;margin-top:.42em;background:#3a475c}
 button.btn{color:var(--text);font:inherit;font-weight:500;cursor:pointer}
-button.btn:hover{color:var(--night)}
 #menu,.phone{display:none!important}
 
 @media (max-width:900px){
@@ -154,6 +153,14 @@ button.btn:hover{color:var(--night)}
   .open nav{display:grid!important}
   .top nav a{padding:11px 18px;font-size:1.15rem;border-radius:16px}
   .top nav a[aria-current]{background:rgba(200,220,255,.14)}
+  /* With WebGL the open menu is real glass over the scene, so the page's text clears away first. */
+  main{transition:opacity .22s,visibility .22s}
+  .gl .open~main{opacity:0;visibility:hidden}
+  .gl .open::before{opacity:0}
+  .gl .open nav{background:none!important;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+  .gl .open nav a{background:none;color:var(--text);text-shadow:0 0 10px var(--night),0 0 4px var(--night);animation:drip .3s .1s both}
+  .gl .open #menu{background:none;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;color:var(--text)}
+  @keyframes drip{from{opacity:0;transform:translateY(-10px)}}
   #menu:not([hidden]),.phone{display:inline-block!important}
   .top a.btn{display:none}
   .play,#find{margin:43svh 0 0;width:auto;padding:22px 20px 24px;border-radius:24px}
@@ -172,9 +179,9 @@ button.btn:hover{color:var(--night)}
   .case{grid-template-columns:minmax(0,1fr);padding:80px var(--side) 96px}
   .sum{position:static}
   h1,.home h2{font-size:clamp(2.5rem,11.2vw,4.4rem)}
-    .top::before{content:"";position:absolute;inset:0 0 -16px;background:linear-gradient(rgba(5,7,12,.92) 60%,transparent);z-index:-1}
+    .top::before{content:"";position:absolute;inset:0 0 -16px;background:linear-gradient(rgba(5,7,12,.92) 60%,transparent);z-index:-1;transition:opacity .22s}
 }
 /* short laptop screens: the text moves beside the menu */
 @media (max-height:780px) and (min-width:901px){.home{padding-left:calc(var(--side) + 164px)}h1,.home h2{font-size:clamp(2.7rem,5vw,4.6rem)}.top nav{gap:0}}
 @media (max-height:780px) and (min-width:901px) and (max-width:1279px){h1,.home h2{font-size:4vw}.copy>p:not(.row){max-width:min(25rem,36vw)}}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
