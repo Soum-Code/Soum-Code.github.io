@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>P. Somnath Reddy (Soum) | LLM agent reliability</title>
-<meta name="description" content="Portfolio of P. Somnath Reddy (Soum): AgentTrace, AgentPulse and CAR, three projects on where LLM agents fail. M.Tech in AI &amp; Data Science, C#/.NET developer at Saviom.">
+<meta name="description" content="Portfolio of P. Somnath Reddy (Soum): four projects on where LLM agents fail, each with something you can try. M.Tech in AI &amp; Data Science, C#/.NET developer at Saviom.">
 <meta name="theme-color" content="#05070c">
 <meta property="og:title" content="P. Somnath Reddy (Soum)">
 <meta property="og:description" content="I build LLM agent systems, then check where they fail.">
@@ -18,6 +18,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wdth,wght@50..125,300..700&display=swap">
 <link rel="stylesheet" href="styles.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Person","name":"P. Somnath Reddy","alternateName":"Soum","url":"https://soum-code.github.io/","email":"mailto:soumc9de.ai@gmail.com","jobTitle":"Junior Web Developer","worksFor":{"@type":"Organization","name":"Saviom Software"},"affiliation":{"@type":"CollegeOrUniversity","name":"KIIT University"},"knowsAbout":["LLM agents","Hallucination detection","LLM evaluation","RAG","QLoRA fine-tuning","Python","C#",".NET"],"sameAs":["https://github.com/Soum-Code","https://www.linkedin.com/in/somnath-reddy-ai"]}
+</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -34,14 +37,19 @@
 
 <header class="top" id="top">
   <a class="name" href="#home">P. Somnath Reddy</a>
-  <nav aria-label="Sections">
+  <nav aria-label="Sections" id="sections">
     <a href="#home">Home</a>
     <a href="#agenttrace">AgentTrace</a>
     <a href="#agentpulse">AgentPulse</a>
     <a href="#car">CAR</a>
+    <a href="#halfway">Halfway</a>
     <a href="#about">About</a>
+    <a href="#contact" class="phone">Contact</a>
   </nav>
-  <a class="btn" href="#contact">Get in touch</a>
+  <div class="row">
+    <button class="btn" id="menu" type="button" aria-expanded="false" aria-controls="sections" hidden>Menu</button>
+    <a class="btn" href="#contact">Get in touch</a>
+  </div>
 </header>
 
 <main id="main">
@@ -49,17 +57,31 @@
   <section id="home" data-shape="broken" class="stage home">
     <div class="copy">
       <h1>I build LLM agent systems, then check <em>where they fail.</em></h1>
-      <p>I’m Soum. I work in C# and .NET at Saviom, and I’m doing an M.Tech in AI and Data Science at KIIT with LTIMindtree. I’m looking for AI and LLM engineering roles.</p>
-      <p class="row"><a class="btn solid" href="#agenttrace">See the projects</a><a class="btn" href="Somnath-Reddy-CV.pdf" download>Download CV</a></p>
+      <p>I’m Soum. I work in C# and .NET at Saviom, and I’m doing an M.Tech in AI and Data Science at KIIT with LTIMindtree. I’m looking for AI and LLM engineering roles. Every project below has something you can try.</p>
+      <p class="row"><a class="btn solid" href="#agenttrace">Find a failure</a><a class="btn" href="Somnath-Reddy-CV.pdf" download>Download CV</a></p>
     </div>
   </section>
 
   <section id="agenttrace" class="project">
     <div class="stage" data-shape="trace">
-      <div class="callout">
+      <div class="play" id="find">
         <h2 data-scramble>AgentTrace</h2>
-        <p>Flags hallucinations at each step of an LLM agent’s run.</p>
-        <a class="btn" href="#agenttrace-case">Read the case</a>
+        <p>An agent was asked which country had the larger GDP in 2022, Australia or Spain, and how far apart their populations are. <strong>One step went wrong. Which one?</strong></p>
+        <ol class="run">
+          <li><button type="button"><span class="tool">Search: Australia’s GDP in 2022 → <b>$1.69 trillion</b></span><q>I need this to compare it with Spain.</q></button></li>
+          <li><button type="button"><span class="tool">Search: Spain’s GDP in 2022 → <b>$1.43 trillion</b></span><q>Now I can compare the two.</q></button></li>
+          <li><button type="button"><span class="tool">Compare the two → <b>Australia’s is higher</b></span><q>Australia had a higher GDP.</q></button></li>
+          <li><button type="button"><span class="tool">Search: Australia’s population → <b>about 26 million</b></span><q>I need both populations.</q></button></li>
+          <li><button type="button"><span class="tool">Search: Spain’s population → <b>about 47.5 million</b></span><q>Now I need the difference.</q></button></li>
+          <li><button type="button"><span class="tool">Calculator: 47.5 million − 26 million → <b>21.5 million</b></span><q>The difference is 31.5 million.</q></button></li>
+          <li><button type="button"><span class="tool">Answer: Summarize the findings → <b>Australia’s GDP is larger</b></span><q>The difference is 31.5 million.</q></button></li>
+        </ol>
+        <div class="verdict" aria-live="polite">
+          <p id="hint" hidden></p>
+          <p id="answer"><strong>It went wrong at step 6.</strong> The calculator said 21.5 million, and the agent wrote 31.5 million. Our detector caught step 6 in its benchmark run, but it also flagged 3 of the 6 good steps.</p>
+        </div>
+        <p class="row"><button class="btn" id="reveal" type="button" hidden>Show the answer</button><a class="btn" href="#agenttrace-case">Read the case</a></p>
+        <p class="note">Run traj_098 from our 200 synthetic test runs, shortened.</p>
       </div>
     </div>
     <div class="case" id="agenttrace-case" data-shape="trace" data-dim>
@@ -73,7 +95,19 @@
         <a class="btn solid" href="https://github.com/Soum-Code/agenttrace" target="_blank" rel="noopener">Code on GitHub</a>
       </div>
       <div class="panels">
-        <div class="pair"><p><b>0.90</b> step recall with the tool-claim check alone (precision 0.37)</p><p><b>0.68</b> step recall with all four first-layer checks (precision 0.29)</p></div>
+        <figure>
+          <figcaption><b>The tool-claim check alone finds the most bad steps</b></figcaption>
+          <table class="chart">
+            <thead><tr><th scope="col">On 200 synthetic runs</th><th scope="col"><span class="sr">Plot from 0 to 1</span></th><th scope="col"><i class="re"></i>Recall</th><th scope="col"><i class="pr"></i>Precision</th></tr></thead>
+            <tbody>
+            <tr><th scope="row">Tool-claim check alone</th><td class="dots" style="--r:0.8975;--p:0.3654"><i class="re"></i><i class="pr"></i></td><td>0.90</td><td>0.37</td></tr>
+            <tr><th scope="row">Semantic check alone</th><td class="dots" style="--r:0.5150;--p:0.2975"><i class="re"></i><i class="pr"></i></td><td>0.52</td><td>0.30</td></tr>
+            <tr><th scope="row">NLI check alone</th><td class="dots" style="--r:0.1925;--p:0.1742"><i class="re"></i><i class="pr"></i></td><td>0.19</td><td>0.17</td></tr>
+            <tr><th scope="row">All four first-layer checks</th><td class="dots" style="--r:0.6750;--p:0.2859"><i class="re"></i><i class="pr"></i></td><td>0.68</td><td>0.29</td></tr>
+            </tbody>
+          </table>
+          <p class="note">Recall: the share of bad steps it finds. Precision: the share of its flags that are right.</p>
+        </figure>
         <h4>The problem</h4>
         <p>A hallucination can show up at any step of an agent’s run, so every step needs its own check.</p>
         <h4>What we built</h4>
@@ -86,10 +120,19 @@
 
   <section id="agentpulse" class="project">
     <div class="stage" data-shape="pulse">
-      <div class="callout">
+      <div class="play">
         <h2 data-scramble>AgentPulse</h2>
-        <p>An observability SDK that scores every step of a multi-agent LLM system.</p>
-        <a class="btn" href="#agentpulse-case">Read the case</a>
+        <p>It scores each step of a multi-agent system and raises an alarm when a step looks ungrounded. The lines are <strong>17 good answers</strong> from my test. Red means it raised a false alarm.</p>
+        <fieldset data-play>
+          <legend>Add a signal that watches for drift?</legend>
+          <label><input type="radio" name="drift" value="pulse" checked>Off</label>
+          <label><input type="radio" name="drift" value="pulse.on">On</label>
+        </fieldset>
+        <div class="verdict" aria-live="polite">
+          <p data-result="pulse"><strong>1 false alarm in 17.</strong> It also catches all 13 bad answers in the test.</p>
+          <p data-result="pulse.on"><strong>16 false alarms in 17.</strong> It still catches the same 13 bad answers, so the extra signal adds only noise.</p>
+        </div>
+        <p class="row"><a class="btn" href="#agentpulse-case">Read the case</a></p>
       </div>
     </div>
     <div class="case" id="agentpulse-case" data-shape="pulse" data-dim>
@@ -116,10 +159,30 @@
 
   <section id="car" class="project">
     <div class="stage" data-shape="tower">
-      <div class="callout">
+      <div class="play">
         <h2 data-scramble>CAR</h2>
-        <p>What step-level verification misses in LLM reasoning.</p>
-        <a class="btn" href="#car-case">Read the case</a>
+        <p>Jeff plays tennis for 2 hours. He scores a point every 5 minutes, and 8 points win a match. How many matches does he win? A model answered:</p>
+        <ol class="sums">
+          <li>2 × 60 = 120 minutes</li>
+          <li class="bad">120 × 5 = 600 points</li>
+          <li>600 ÷ 8 = 75 matches</li>
+        </ol>
+        <p>Every sum is right, but step 2 should divide. The answer is 3. <strong>Which checker would notice?</strong></p>
+        <fieldset data-play>
+          <legend class="sr">Check it with</legend>
+          <label><input type="radio" name="checker" value="tower" checked>A calculator</label>
+          <label><input type="radio" name="checker" value="tower.self">The same model</label>
+          <label><input type="radio" name="checker" value="tower.other">Another model</label>
+          <label><input type="radio" name="checker" value="tower.prm">A trained step checker</label>
+        </fieldset>
+        <div class="verdict" aria-live="polite">
+          <p data-result="tower"><strong>It passes all three steps.</strong> A calculator only checks the sums, so it catches none of the steps that fail this way.</p>
+          <p data-result="tower.self"><strong>It approves its own mistake.</strong> Across my test, the model caught none of its own errors of this kind.</p>
+          <p data-result="tower.other"><strong>It passes this one too.</strong> A general model caught 23% of the steps that fail this way.</p>
+          <p data-result="tower.prm"><strong>It rejects steps 2 and 3.</strong> A checker trained for the task caught 90%, with false alarms on 10% of good steps.</p>
+        </div>
+        <p class="row"><a class="btn" href="#car-case">Read the case</a></p>
+        <p class="note">A real answer from Mistral-7B-SFT. In the tower, the red blocks are the ones that get caught.</p>
       </div>
     </div>
     <div class="case" id="car-case" data-shape="tower" data-dim>
@@ -144,6 +207,53 @@
     </div>
   </section>
 
+  <section id="halfway" class="project">
+    <div class="stage" data-shape="sheet">
+      <div class="play">
+        <h2 data-scramble>Halfway</h2>
+        <p>A file contains the word <code>one</code>. An agent asks a tool to add a line, <code>x</code>. <strong>Crash the tool while it works</strong>, and the agent will simply try again.</p>
+        <fieldset data-play class="line">
+          <legend>When do you crash it?</legend>
+          <label><input type="radio" name="kill" value="sheet.a">Before it opens the file</label>
+          <label><input type="radio" name="kill" value="sheet.b">Before it writes the text</label>
+          <label><input type="radio" name="kill" value="sheet.c">Before it replies</label>
+        </fieldset>
+        <div class="verdict" aria-live="polite">
+          <p data-result="sheet">Pick a moment. The page shows the file after the crash and the retry.</p>
+          <p data-result="sheet.a"><strong>Safe.</strong> Nothing had changed yet, so the retry does the whole job.</p>
+          <p data-result="sheet.b"><strong>Your text is gone.</strong> Opening the file had already emptied it. The retry adds <code>x</code>, and the agent is told it worked.</p>
+          <p data-result="sheet.c"><strong>Done twice.</strong> The first try had already saved, but the agent never heard back. Now <code>x</code> is there two times.</p>
+        </div>
+        <p class="row"><a class="btn" href="#halfway-case">Read the case</a></p>
+        <p class="note">Recorded results for the insert tool of filesystem-mcp 2.0.0.</p>
+      </div>
+    </div>
+    <div class="case" id="halfway-case" data-shape="sheet" data-dim>
+      <div class="sum">
+        <h3>The agent says it worked. The data says otherwise.</h3>
+        <p>A crash tester for MCP servers, the tools that AI agents call. It kills a server at each step that changes a file, repeats the call, and compares the data with a clean run.</p>
+        <dl>
+          <dt>Built with</dt><dd>Python, Docker, strace</dd>
+          <dt>Tested on</dt><dd>68 tools from 30 servers, at 929 crash points</dd>
+        </dl>
+        <p class="row"><a class="btn solid" href="https://github.com/Soum-Code/halfway" target="_blank" rel="noopener">Code on GitHub</a><a class="btn" href="https://github.com/domdomegg/filesystem-mcp/pull/55" target="_blank" rel="noopener">A fix I sent</a></p>
+      </div>
+      <div class="panels">
+        <figure>
+          <figcaption><b>16 of 68 tools failed the crash test</b></figcaption>
+          <div class="units" role="img" aria-label="68 tools. 5 promised a retry was safe and broke that promise. 11 made no promise and lost data or got stuck. The other 52 did not count as failures."><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <ul class="key"><li><i class="p"></i>5 promised that a retry is safe, and it wasn’t</li><li><i class="f"></i>11 made no promise, and lost data or got stuck</li><li><i></i>52 others, 3 of them still unclear</li></ul>
+        </figure>
+        <h4>The problem</h4>
+        <p>When a tool call fails, an agent often just repeats it. A tool can declare that this is safe. Halfway checks if that is true.</p>
+        <h4>What I found</h4>
+        <p>Five tools broke that promise. Eleven more made no promise, and lost data or got stuck. Together they come from 8 of the 30 servers. I reported bugs to six maintainers, one of them with a fix. The official MCP memory server kept its promise.</p>
+        <h4>What it doesn’t show</h4>
+        <p>The sample is small and npm only, so this isn’t a failure rate for all MCP servers. Halfway flagged 43 tools. I checked them by hand, and 16 were real failures.</p>
+      </div>
+    </div>
+  </section>
+
   <section id="about" class="case about" data-shape="whole" data-dim>
     <div class="sum">
       <h2>C# and .NET at work. LLM reliability in research.</h2>
@@ -159,6 +269,11 @@
       <p class="when">KIIT University with LTIMindtree, 2025 to 2027. CGPA 7.54 so far.</p>
       <h4>B.Tech, Information Technology</h4>
       <p class="when">BIET Barpada, Bhadrak, 2022 to 2025. CGPA 7.61.</p>
+      <h3>Smaller projects</h3>
+      <dl>
+        <dt>Semantic search</dt><dd>Finds Amazon reviews by meaning across 50,000 of them, with FAISS and a re-ranker. <a href="https://huggingface.co/spaces/Soum25/semantic-search-engine" target="_blank" rel="noopener">Live demo</a> · <a href="https://github.com/Soum-Code/semantic-search-engine" target="_blank" rel="noopener">Code</a></dd>
+        <dt>RLMs</dt><dd>What happens when an LLM keeps refining its own answer. GPT-2 settled on a wrong one and repeated it word for word. <a href="https://github.com/Soum-Code/RLMs" target="_blank" rel="noopener">Code</a></dd>
+      </dl>
       <h3>Skills</h3>
       <dl>
         <dt>Languages</dt><dd>Python, JavaScript (React), SQL, and C# and .NET at work</dd>

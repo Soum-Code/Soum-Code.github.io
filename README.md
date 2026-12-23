@@ -4,14 +4,16 @@
 
 **[Open the site](https://soum-code.github.io/)**
 
-I build LLM agent systems, then check where they fail. In every shape on this site, only the part that failed is red.
+I build LLM agent systems, then check where they fail. Every project on the site is a small experiment you can run, and the 3D shape behind it shows the result. Red marks what failed or was flagged.
 
-| Shape | What it shows |
-|---|---|
-| Wheel, after the ones at Konark | One spoke is broken on the first screen. On the last one it is whole. |
-| Chain of steps | [AgentTrace](https://github.com/Soum-Code/agenttrace): one bad step, with three rings of checks around it |
-| Signals | [AgentPulse](https://github.com/Soum-Code/agentpulse): many agents, one drifting off |
-| Leaning tower | [CAR](https://github.com/Soum-Code/CAR): sound blocks stacked on a false one |
+| Shape | What you can do | Where the data comes from |
+|---|---|---|
+| Chain of steps | Find the step where an agent went wrong | A synthetic test run from [AgentTrace](https://github.com/Soum-Code/agenttrace) |
+| 17 signals | Switch on one more signal and watch the false alarms | The ablation in [AgentPulse](https://github.com/Soum-Code/agentpulse) |
+| Leaning tower | Pick a checker and see which false steps it catches | The verifier comparison in [CAR](https://github.com/Soum-Code/CAR) |
+| A file | Crash a tool at three moments and see what the retry does | Recorded crashes from [Halfway](https://github.com/Soum-Code/halfway) |
+
+The wheel on the first and last screen is after the ones at Konark. It starts with one broken spoke and ends whole.
 
 ## How it is made
 

@@ -44,6 +44,55 @@
   addEventListener('scroll', readZone, { passive: true });
   addEventListener('resize', readZone);
 
+  /* ---------- the experiments: each choice also changes the 3D shape ---------- */
+
+  function show(el, shape) {
+    const project = el.closest('.project');
+    project.querySelectorAll('[data-shape]').forEach((z) => { z.dataset.shape = shape; });
+    if (zone && project.contains(zone)) onZone(zone);
+  }
+
+  document.querySelectorAll('[data-play]').forEach((set) => {
+    const results = set.closest('.play').querySelectorAll('[data-result]');
+    const pick = (value) => results.forEach((p) => { p.hidden = p.dataset.result !== value; });
+    const first = set.querySelector('input:checked');
+    pick(first ? first.value : results[0].dataset.result);
+    set.addEventListener('change', (e) => { pick(e.target.value); show(set, e.target.value); });
+  });
+
+  // AgentTrace: guess the step that went wrong
+  let picked = null; // step under the pointer, 0 to 6
+  {
+    const BAD = 5, steps = [...document.querySelectorAll('.run button')], hint = $('#hint'), answer = $('#answer'), reveal = $('#reveal');
+    const solve = (text) => {
+      hint.textContent = text; hint.hidden = !text;
+      answer.hidden = false; reveal.hidden = true;
+      steps.forEach((b, i) => { b.disabled = true; b.parentElement.classList.toggle('bad', i === BAD); });
+      picked = null;
+      show(answer, 'trace.hit');
+    };
+    answer.hidden = true;
+    steps.forEach((b, i) => {
+      b.addEventListener('click', () => {
+        if (i === BAD) return solve('You found it.');
+        b.parentElement.classList.add('ok');
+        hint.hidden = false; reveal.hidden = false;
+        hint.textContent = i === BAD + 1 ? 'Close. Step 7 is wrong, but only because it repeats an earlier mistake.' : `Step ${i + 1} is fine. Try another one.`;
+      });
+      ['pointerenter', 'focus'].forEach((e) => b.addEventListener(e, () => { if (!b.disabled) picked = i; }));
+      ['pointerleave', 'blur'].forEach((e) => b.addEventListener(e, () => { picked = null; }));
+    });
+    reveal.addEventListener('click', () => solve(''));
+  }
+
+  // Phone menu
+  const menu = $('#menu');
+  const openMenu = (on) => { header.classList.toggle('open', on); menu.setAttribute('aria-expanded', on); };
+  menu.hidden = false;
+  menu.addEventListener('click', () => openMenu(!header.classList.contains('open')));
+  header.querySelector('nav').addEventListener('click', () => openMenu(false));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') openMenu(false); });
+
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) { canvas.remove(); readZone(); return; }
 
@@ -165,13 +214,13 @@
   const point = () => program(HEAD + `
   layout(location=0) in vec4 aFrom;layout(location=1) in vec4 aTo;layout(location=2) in vec3 aS;
   uniform mat4 uVP;uniform vec2 uShift;uniform vec3 uMouse,uTint;
-  uniform float uM,uT,uRot,uOn,uPx,uFlip,uGain;out vec4 C;
+  uniform float uM,uT,uRot,uOn,uPx,uFlip,uGain;uniform vec4 uPick;out vec4 C;
   void main(){
     float m=clamp(uM*1.6-aS.x*.6,0.,1.);m=m*m*(3.-2.*m);
     vec3 p=mix(aFrom.xyz,aTo.xyz,m);
     float f=mix(aFrom.w,aTo.w,m),amb=step(1.5,max(aFrom.w,aTo.w));
     vec3 h=aS*6.2831;
-    float burst=sin(m*3.14159)*(1.-amb);
+    float burst=sin(m*3.14159)*(1.-amb)*smoothstep(.0,.5,distance(aFrom.xyz,aTo.xyz)); // grains that stay put stay calm
     vec3 flow=vec3(sin(p.y*2.3+h.x+uT*.6),cos(p.z*2.1+p.x*1.7+h.y+uT*.5),sin(p.x*2.2+h.z+uT*.55));
     p+=flow*burst*(.35+.75*aS.y);
     p+=flow*mix(.008,.05,aS.z*aS.z*aS.z)*(1.-amb);
@@ -179,6 +228,8 @@
     float on=clamp(uOn*1.7-aS.y*.7,0.,1.);on=1.-pow(1.-on,3.);
     vec3 far=vec3(cos(h.x)*4.*aS.z,-2.1+aS.y*.2,sin(h.x)*4.*aS.z);     // rise off the plinth
     if(amb<.5)p=mix(far,p,on);else p+=vec3(sin(uT*.13+h.x),sin(uT*.17+h.y)*.6,cos(uT*.11+h.z))*.5;
+    vec3 near=p-uPick.xyz;float pick=exp(-dot(near,near)*16.)*uPick.w*(1.-amb);
+    p+=normalize(near+1e-4)*pick*.1;
     float c=cos(uRot),s=sin(uRot);
     if(amb<.5)p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);
     p.y+=2.7;
@@ -193,7 +244,7 @@
     vec3 col=mix(uTint,vec3(1.,.07,.03)*1.5,clamp(f,0.,1.)*(1.-amb));
     float a=mix(.16+.5*aS.y*aS.y,.22,amb)*tw*on*uGain;
     a*=mix(1.25,.55,clamp((w-7.6)/3.6,0.,1.));                       // nearer grains brighter: gives volume
-    a*=1.+k*.9+burst*.25;
+    a*=1.+k*.9+burst*.25+pick*2.2;
     if(uFlip>.5)a*=.22*smoothstep(-5.2,-.8,p.y);
     C=vec4(col*a,1.);
   }`, HEAD + `in vec4 C;out vec4 o;void main(){float d=length(gl_PointCoord-.5)*2.;float a=max(1.-d,0.);o=vec4(C.rgb*a*a*(1.+a),1.);}`);
@@ -274,21 +325,23 @@
   };
   const ease = (t) => t * t * (3 - 2 * t);
 
-  function make(parts) {
-    const out = new Float32Array(N * 4), sum = parts.reduce((s, p) => s + p[0], 0);
+  // A part gives one grain: 4 numbers, or 4 for each state the shape can switch between.
+  function make(parts, states = 1) {
+    const W4 = states * 4, out = new Float32Array(N * W4), sum = parts.reduce((s, p) => s + p[0], 0);
     let acc = 0, k = 0;
     const list = parts.map(([w, fn]) => [(acc += w / sum), fn]);
     for (let i = 0; i < N; i++) {
       const r = (i + 0.5) / N;
       while (list[k][0] < r) k++;
-      out.set(list[k][1](), i * 4);
+      out.set(list[k][1](), i * W4);
     }
     // Shuffle so every grain travels when the shape changes
     for (let i = N - 1; i > 0; i--) {
       const j = (rnd() * (i + 1)) | 0;
-      for (let c = 0; c < 4; c++) { const t = out[i * 4 + c]; out[i * 4 + c] = out[j * 4 + c]; out[j * 4 + c] = t; }
+      for (let c = 0; c < W4; c++) { const t = out[i * W4 + c]; out[i * W4 + c] = out[j * W4 + c]; out[j * W4 + c] = t; }
     }
-    return out;
+    if (states === 1) return out;
+    return Array.from({ length: states }, (_, s) => new Float32Array(N * 4).map((_, i) => out[(i >> 2) * W4 + s * 4 + (i & 3)]));
   }
 
   // A stone chariot wheel, after the ones at Konark. Home: one spoke broken. Contact: whole again.
@@ -314,74 +367,117 @@
     ]);
   };
 
-  // An agent run: steps joined in order, three rings of checks closing in on the bad one.
+  // An agent run: steps joined in order. State 2: the bad step turns red and three rings of checks close in on it.
+  const stepAt = (i) => [-1.95 + i * 0.65, 0.95 * Math.sin(i * 1.25 + 0.5) * (1 - i * 0.05), 0.55 * Math.cos(i * 1.7)];
   const trace = () => {
-    const at = (i) => [-1.95 + i * 0.65, 0.95 * Math.sin(i * 1.25 + 0.5) * (1 - i * 0.05), 0.55 * Math.cos(i * 1.7)];
-    const bad = 4, B = at(bad);
+    const at = stepAt, bad = 5, B = at(bad);
+    const node = () => { const c = at((rnd() * 7) | 0); return ball(...c, rnd() < 0.7 ? 0.2 : 0.09); };
     const link = () => {
       const i = (rnd() * 6) | 0, a = at(i), b = at(i + 1), t = rnd(), e = ease(t);
-      return [mix(a[0], b[0], t) + g() * 0.012, mix(a[1], b[1], e) + g() * 0.012, mix(a[2], b[2], e) + g() * 0.012, i === bad ? clamp(1 - t * 1.5) : i === bad - 1 ? clamp(t * 3 - 2) : 0];
+      const p = [mix(a[0], b[0], t) + g() * 0.012, mix(a[1], b[1], e) + g() * 0.012, mix(a[2], b[2], e) + g() * 0.012];
+      return [...p, 0, ...p, i === bad ? clamp(1 - t * 1.5) : i === bad - 1 ? clamp(t * 3 - 2) : 0];
     };
     const ring = (r, tx, ty) => () => {
       const p = hoop(r, 0.006), y = p[1] * Math.cos(tx), z = p[1] * Math.sin(tx);
-      return [B[0] + p[0] * Math.cos(ty) + z * Math.sin(ty), B[1] + y, B[2] - p[0] * Math.sin(ty) + z * Math.cos(ty), 0];
+      return [...node(), B[0] + p[0] * Math.cos(ty) + z * Math.sin(ty), B[1] + y, B[2] - p[0] * Math.sin(ty) + z * Math.cos(ty), 0];
     };
     return make([
-      [30, () => { let i = (rnd() * 6) | 0; if (i >= bad) i++; const c = at(i); return rnd() < 0.7 ? ball(...c, 0.2) : ball(...c, 0.09); }],
-      [8, () => { const r = 0.25 * (rnd() < 0.72 ? 1 : 1 + rnd() * rnd() * 1.1); return ball(...B, r, 1); }],
+      [30, () => { let i = (rnd() * 6) | 0; if (i >= bad) i++; const p = ball(...at(i), rnd() < 0.7 ? 0.2 : 0.09); return [...p, ...p]; }],
+      [6, () => [...ball(...B, rnd() < 0.7 ? 0.2 : 0.09), ...ball(...B, 0.25 * (rnd() < 0.72 ? 1 : 1 + rnd() * rnd() * 1.1), 1)]],
       [15, link],
       [8, ring(0.44, 0.35, 0.5)], [10, ring(0.6, 0.95, -0.6)], [12, ring(0.78, 1.2, 0.35)],
-    ]);
+    ], 2);
   };
 
-  // Many agents as one signal; a single trace drifts off.
+  // 17 good answers as 17 signals. A red one is a false alarm: 1 of them, or 16 with the drift signal on.
   const pulse = () => {
-    const rows = 12, bad = 7;
+    const rows = 17, noisy = 11, quiet = 4;
     const beat = (x, r) => {
       const c = -0.95 + 0.3 * Math.sin(r * 0.75), k = (d, w) => Math.exp(-(((x - c - d) / w) ** 2));
-      const second = 1.5 + 0.2 * Math.sin(r * 0.6 + 1), h = 0.46 + 0.1 * Math.sin(r * 1.3);
+      const second = 1.5 + 0.2 * Math.sin(r * 0.6 + 1), h = 0.42 + 0.1 * Math.sin(r * 1.3);
       return h * (k(0, 0.06) * 1.5 - k(0.13, 0.05) * 0.6 + k(0.42, 0.12) * 0.3) + h * 0.8 * (k(second, 0.06) * 1.3 - k(second + 0.13, 0.05) * 0.5);
     };
-    const row = (r, bright) => () => {
-      const x = (rnd() * 2 - 1) * 2.05, z = (r / (rows - 1) - 0.5) * 2.5, edge = Math.sqrt(clamp(1.15 - (x / 2.05) ** 2));
-      const isBad = r === bad, d = isBad ? ease(clamp((x + 0.35) / 1.7)) : 0;
-      const y = -0.35 + beat(x, r) * edge * (1 - d) + d * (1.45 + 0.16 * Math.sin(x * 21) + 0.1 * Math.sin(x * 47));
-      return [x, y - z * 0.62 + g() * bright, z + g() * bright, isBad ? clamp(d * 2.2) : 0];
+    const row = (r, drop = 0) => () => {
+      const x = (rnd() * 2 - 1) * 2.05, z = (r / (rows - 1) - 0.5) * 2.7, edge = Math.sqrt(clamp(1.15 - (x / 2.05) ** 2));
+      const a = g() * 0.011, b = g() * 0.011, low = rnd() ** 2 * drop;
+      const put = (d) => [x, -0.35 + beat(x, r) * edge * (1 - d) + d * (0.95 + 0.4 * Math.sin(r * 2.4) + 0.14 * Math.sin(x * 21 + r) + 0.09 * Math.sin(x * 47)) - z * 0.62 + a - low, z + b, clamp(d * 2.2)];
+      const d = ease(clamp((x + 0.35 + 0.35 * Math.sin(r * 1.9)) / 1.7));
+      return [...put(r === noisy ? d : 0), ...put(r === quiet ? 0 : d)];
     };
     const parts = [];
-    for (let r = 0; r < rows; r++) parts.push([r === bad ? 13 : 5.4, row(r, 0.012)]);
-    // vertical curtain under each trace gives the ribbons body
-    parts.push([9, () => { const r = (rnd() * rows) | 0, p = row(r, 0.01)(); p[1] -= rnd() ** 2 * 0.3; return p; }]);
-    return make(parts);
+    for (let r = 0; r < rows; r++) parts.push([5, row(r)]);
+    parts.push([8, () => row((rnd() * rows) | 0, 0.3)()]); // thin curtains give the ribbons body
+    return make(parts, 2);
   };
 
-  // Sound blocks stacked on a false one: everything above leans with it.
+  // Steps stacked on a false one. The red blocks above it are the ones each checker catches: 0, 0, 2 or 9 of 10.
   const tower = () => {
-    const H = 0.3, n = 10;
+    const H = 0.25, n = 12, caught = [[], [], [4, 9], [2, 3, 4, 5, 6, 8, 9, 10, 11]];
     const slab = (i, f) => () => {
-      const s = [0.86 - i * 0.022, H * 0.42, 0.6 - i * 0.015], p = [0, 0, 0], ax = (rnd() * 3) | 0;
+      const s = [0.86 - i * 0.02, H * 0.42, 0.6 - i * 0.014], p = [0, 0, 0], ax = (rnd() * 3) | 0;
       const sgn = () => (rnd() < 0.5 ? -1 : 1);
       if (rnd() < 0.42) { for (let k = 0; k < 3; k++) p[k] = k === ax ? rnd() * 2 - 1 : sgn(); } // edges
       else { const face = rnd() < 0.55 ? 2 : rnd() < 0.5 ? 0 : 1; for (let k = 0; k < 3; k++) p[k] = k === face ? sgn() : rnd() * 2 - 1; }
       let x = p[0] * s[0], y = p[1] * s[1]; const z = p[2] * s[2];
-      const tilt = f ? 0.2 : i > 1 ? -0.035 * (i - 1) : 0, ox = f ? 0.34 : i > 1 ? 0.011 * (i - 1) ** 2 + 0.05 : 0;
+      const tilt = f ? 0.2 : i > 1 ? -0.03 * (i - 1) : 0, ox = f ? 0.34 : i > 1 ? 0.008 * (i - 1) ** 2 + 0.05 : 0;
       const c = Math.cos(tilt), q = Math.sin(tilt);
       [x, y] = [x * c - y * q + ox, x * q + y * c - 1.5 + (i + 0.5) * (H + 0.02) + (i > 1 ? 0.12 : f ? 0.05 : 0)];
       if (f && rnd() < 0.09) { x += rnd() * 0.7; y -= rnd() * 0.3; }
-      return [x, y, z, f];
+      return caught.flatMap((list) => [x, y, z, f || (list.includes(i) ? 0.85 : 0)]);
     };
     const parts = [];
-    for (let i = 0; i < n; i++) parts.push([i === 1 ? 11 : 9, slab(i, i === 1 ? 1 : 0)]);
-    return make(parts);
+    for (let i = 0; i < n; i++) parts.push([i === 1 ? 11 : 8, slab(i, i === 1 ? 1 : 0)]);
+    return make(parts, 4);
   };
 
-  const shapes = { broken: wheel(true), whole: wheel(false), trace: trace(), pulse: pulse(), tower: tower() };
+  // A file on a page. States: before, then after a crash and a retry at three different moments.
+  const sheet = () => {
+    const X = 1.12, Y = 1.45, fold = 0.42, LEFT = -0.72;
+    const word = (text) => {
+      const c = document.createElement('canvas'), q = c.getContext('2d', { willReadFrequently: true }), ink = [];
+      c.width = 260; c.height = 130;
+      q.font = '700 104px Consolas, "Roboto Mono", Menlo, monospace'; q.textBaseline = 'alphabetic'; q.fillText(text, 4, 92);
+      const d = q.getImageData(0, 0, 260, 130).data;
+      for (let y = 0; y < 130; y++) for (let x = 0; x < 260; x++) if (d[(y * 260 + x) * 4 + 3] > 128) ink.push([x / 150, (92 - y) / 150]);
+      return (row) => { const [x, y] = ink[(rnd() * ink.length) | 0]; return [LEFT + x + rnd() / 150, 0.52 - row * 0.62 + y + rnd() / 150, 0.05 + g() * 0.03]; };
+    };
+    const one = word('one'), ex = word('x');
+    const corners = [[-X, -Y], [X, -Y], [X, Y - fold], [X - fold, Y], [-X, Y], [-X, -Y]];
+    const edge = () => {
+      let i = (rnd() * 6) | 0, t = rnd(), a, b;
+      if (i === 5) [a, b] = rnd() < 0.5 ? [[X - fold, Y], [X - fold, Y - fold]] : [[X - fold, Y - fold], [X, Y - fold]];
+      else [a, b] = [corners[i], corners[i + 1]];
+      return [mix(a[0], b[0], t) + g() * 0.012, mix(a[1], b[1], t) + g() * 0.012, (rnd() < 0.5 ? -1 : 1) * 0.05 + g() * 0.01];
+    };
+    const all = (p, f = 0) => [0, 1, 2, 3].flatMap(() => [...p, f]);
+    const paper = () => { const x = (rnd() * 2 - 1) * X, y = (rnd() * 2 - 1) * Y; return x - (X - fold) + (y - (Y - fold)) > fold ? edge() : [x, y, g() * 0.05]; };
+    return make([
+      [26, () => all(edge())],
+      [12, () => all(paper())],
+      [9, () => { const i = (rnd() * 4) | 0; return all([LEFT - 0.2 + g() * 0.02, 0.62 - i * 0.62 + g() * 0.02, 0.06]); }], // line marks
+      [26, () => { const p = one(0), a = rnd() * TAU, r = 0.4 + rnd() * 1.5; // the old text, spilled when the file is emptied
+        return [...p, 0, ...p, 0, Math.cos(a) * r + 0.3, -1.75 + rnd() * rnd() * 1.1, Math.sin(a) * r * 0.7 + 0.5, 1, ...p, 0]; }],
+      [12, () => { const p = ex(1); return [...edge(), 0, ...p, 0, ...p, 0, ...p, 0]; }],
+      [12, () => { const p = ex(1); return [...edge(), 0, ...p, 0, ...p, 0, ...ex(2), 1]; }],
+    ], 4);
+  };
+
+  // Shapes are built when first needed, or in quiet moments after the page has opened.
+  const groups = [
+    [['broken'], () => [wheel(true)]], [['trace', 'trace.hit'], trace], [['pulse', 'pulse.on'], pulse],
+    [['tower', 'tower.self', 'tower.other', 'tower.prm'], tower], [['sheet', 'sheet.a', 'sheet.b', 'sheet.c'], sheet], [['whole'], () => [wheel(false)]],
+  ];
   // A few grains stay behind as dust in the air (w = 2 marks them)
-  const dust = Math.round(N * 0.014);
-  for (let i = 0; i < dust; i++) {
-    const p = [(rnd() - 0.5) * 15, rnd() * 6 - 2.4, 5 - rnd() * 13, 2];
-    Object.values(shapes).forEach((s) => s.set(p, i * 4));
-  }
+  const dust = Array.from({ length: Math.round(N * 0.014) }, () => [(rnd() - 0.5) * 15, rnd() * 6 - 2.4, 5 - rnd() * 13, 2]).flat();
+  const shapes = {};
+  const shapeOf = (name) => {
+    if (!shapes[name]) {
+      const [names, build] = groups.find(([n]) => n.includes(name)), list = build();
+      names.forEach((n, k) => { list[k].set(dust); shapes[n] = list[k]; });
+    }
+    return shapes[name];
+  };
+  groups.forEach(([n], k) => setTimeout(() => shapeOf(n[0]), 700 + k * 220));
   const seeds = new Float32Array(N * 3).map(() => rnd());
 
   /* ---------- GL setup ---------- */
@@ -397,7 +493,7 @@
     return v;
   }
 
-  let from = shapes.broken.slice(), to = shapes.broken, morph = 1, shapeName = 'broken';
+  let from = shapeOf('broken').slice(), to = shapes.broken, morph = 1, shapeName = 'broken';
 
   function setup() {
     P = { sky: sky(), box: box(), wire: wire(), beam: beam(), point: point(), blur: blur(), final: final() };
@@ -448,11 +544,14 @@
   /* ---------- state ---------- */
 
   const looks = { // glow tint, camera swing, brightness (dense shapes need less)
-    broken: { tint: [0.74, 0.86, 1.15], yaw: -0.05 }, trace: { tint: [0.56, 0.78, 1.25], yaw: 0.16, gain: 0.5 },
-    pulse: { tint: [0.55, 1.02, 0.98], yaw: -0.18 }, tower: { tint: [1.08, 0.90, 0.68], yaw: 0.2 }, whole: { tint: [0.9, 0.94, 1.06], yaw: 0.04 },
+    broken: { tint: [0.74, 0.86, 1.15], yaw: -0.05 }, trace: { tint: [0.56, 0.78, 1.25], yaw: 0.16, gain: 0.5, sx: -0.38 },
+    pulse: { tint: [0.55, 1.02, 0.98], yaw: -0.18 }, tower: { tint: [1.08, 0.90, 0.68], yaw: 0.2 },
+    sheet: { tint: [0.80, 0.76, 1.16], yaw: -0.08, gain: 0.8 }, whole: { tint: [0.9, 0.94, 1.06], yaw: 0.04 },
   };
-  const S = { build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, tint: [...looks.broken.tint], bad: 1, gain: 1 };
-  const goal = { dim: 1, sx: 0, sy: 0, mx: 0, my: 0, push: 0 };
+  const lookOf = (name) => looks[name.split('.')[0]];
+  const calm = ['whole', 'trace', 'sheet', 'sheet.a']; // nothing has failed here, so no red light
+  const S = { build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, tint: [...looks.broken.tint], bad: 1, gain: 1, hush: 1, pick: 0, at: [0, 0, 0] };
+  const goal = { dim: 1, hush: 1, sx: 0, sy: 0, mx: 0, my: 0, push: 0 };
   let entered = false, holding = false, auto = false, T = 0, last = 0, raf = 0;
 
   // Freeze the grains where they are now, then send them to the new shape.
@@ -463,7 +562,7 @@
       const m = ease(clamp(morph * 1.6 - seeds[i * 3] * 0.6));
       for (let c = 0; c < 4; c++) now[i * 4 + c] = mix(from[i * 4 + c], to[i * 4 + c], m);
     }
-    from = now; to = shapes[name]; shapeName = name; morph = still ? 1 : 0;
+    from = now; to = shapeOf(name); shapeName = name; morph = still ? 1 : 0;
     [from, to].forEach((d, i) => { gl.bindBuffer(gl.ARRAY_BUFFER, buf[i]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, d); });
   }
 
@@ -476,14 +575,16 @@
   function place() {
     if (!current) return;
     const tall = innerWidth <= 900 || innerWidth < innerHeight;
-    goal.dim = 'dim' in current.dataset ? 0.13 : 1;
-    goal.sx = tall ? 0 : current.classList.contains('home') ? 0.36 : -0.1;
-    goal.sy = tall ? 0.34 : 0;
+    const text = 'dim' in current.dataset; // reading: the scene steps back, the grains most of all
+    goal.dim = text ? 0.13 : 1; goal.hush = text ? 0.3 : 1;
+    goal.sx = tall ? 0 : current.classList.contains('home') ? 0.36 : text ? -0.1 : lookOf(shapeName).sx || -0.28;
+    goal.sy = tall ? (current.classList.contains('home') ? 0.46 : 0.34) : 0;
     if (still) { settle(); draw(); }
   }
   function settle() {
-    S.build = S.solid = S.on = 1; S.dim = goal.dim; S.sx = goal.sx; S.sy = goal.sy;
-    S.yaw = looks[shapeName].yaw; S.gain = looks[shapeName].gain || 1; S.tint = [...looks[shapeName].tint]; S.bad = shapeName === 'whole' ? 0 : 1;
+    S.build = S.solid = S.on = 1; S.dim = goal.dim; S.hush = goal.hush; S.sx = goal.sx; S.sy = goal.sy;
+    const look = lookOf(shapeName);
+    S.yaw = look.yaw; S.gain = look.gain || 1; S.tint = [...look.tint]; S.bad = calm.includes(shapeName) ? 0 : 1;
   }
 
   /* ---------- frame ---------- */
@@ -500,12 +601,14 @@
       if (S.solid > 0.3) S.on = clamp(S.on + dt / 2.4);
     }
     morph = clamp(morph + dt / 1.7);
-    const k = 1 - Math.exp(-dt * 3), fast = 1 - Math.exp(-dt * 7), look = looks[shapeName];
-    for (const n of ['dim', 'sx', 'sy']) S[n] = mix(S[n], goal[n], k);
+    const k = 1 - Math.exp(-dt * 3), fast = 1 - Math.exp(-dt * 7), look = lookOf(shapeName);
+    for (const n of ['dim', 'hush', 'sx', 'sy']) S[n] = mix(S[n], goal[n], k);
     for (const n of ['mx', 'my', 'push']) S[n] = mix(S[n], goal[n], fast);
     S.yaw = mix(S.yaw, look.yaw, k * 0.6);
     S.gain = mix(S.gain, look.gain || 1, k);
-    S.bad = mix(S.bad, shapeName === 'whole' ? 0 : 1, k);
+    S.bad = mix(S.bad, calm.includes(shapeName) ? 0 : 1, k);
+    if (picked !== null) S.at = stepAt(picked);
+    S.pick = mix(S.pick, picked !== null && shapeName === 'trace' ? 1 : 0, fast);
     S.tint = S.tint.map((v, i) => mix(v, look.tint[i], k));
   }
 
@@ -566,7 +669,8 @@
       u = use(P.point);
       gl.uniform3fv(u.uMouse, cam.mouse); gl.uniform3fv(u.uTint, S.tint);
       gl.uniform1f(u.uM, morph); gl.uniform1f(u.uOn, S.on); gl.uniform1f(u.uRot, still ? 0.3 : Math.sin(T * 0.32) * 0.5);
-      gl.uniform1f(u.uPx, H * (W < H ? 0.036 : 0.034)); gl.uniform1f(u.uGain, (small ? 1.7 : 0.92) * S.gain);
+      gl.uniform1f(u.uPx, H * (W < H ? 0.036 : 0.034)); gl.uniform1f(u.uGain, (small ? 1.7 : 0.92) * S.gain * S.hush);
+      gl.uniform4f(u.uPick, ...S.at, S.pick);
       gl.bindVertexArray(VAO.point);
       gl.disable(gl.DEPTH_TEST); gl.uniform1f(u.uFlip, 1); gl.drawArrays(gl.POINTS, 0, N / 3 | 0); // a third is enough for a reflection
       gl.enable(gl.DEPTH_TEST); gl.uniform1f(u.uFlip, 0); gl.drawArrays(gl.POINTS, 0, N);
@@ -592,7 +696,7 @@
 
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const gap = (now - last) / 1000; last = now;
+    const gap = Math.max(0, now - last) / 1000; // the first frame can carry a time from before a long task last = now;
     step(Math.min(gap, 0.05));
     draw();
     if (S.on === 1) tune();
@@ -635,6 +739,7 @@
     $('#skip-intro').addEventListener('click', skip);
     addEventListener('wheel', skip, { once: true, passive: true }); // anyone already scrolling wants in
     addEventListener('keydown', (e) => { if (e.key === 'Escape') skip(); });
+    setTimeout(skip, 5000); // nobody should get stuck at the door
   }
 
   /* ---------- start ---------- */
