@@ -1,4 +1,4 @@
-// Night courtyard + particle shapes, in plain WebGL2. No libraries.
+// Konark by night + particle shapes, in plain WebGL2. No libraries.
 // The page reads fine without any of this: every section is normal HTML.
 (() => {
   'use strict';
@@ -43,6 +43,9 @@
 
   addEventListener('scroll', readZone, { passive: true });
   addEventListener('resize', readZone);
+  // The font and the hidden answers move the page after the browser has already jumped to a link such as /#car
+  const linked = document.getElementById(location.hash.slice(1));
+  if (linked) addEventListener('load', () => document.fonts.ready.then(() => linked.scrollIntoView({ behavior: 'instant' })));
 
   /* ---------- the experiments: each choice also changes the 3D shape ---------- */
 
@@ -79,7 +82,7 @@
   float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
   float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*noise(p);p=p*2.03+7.1;a*=.5;}return s;}`;
-  const FOG = 'const vec3 FOG=vec3(.018,.032,.062);\n';
+  const FOG = 'const vec3 FOG=vec3(.021,.027,.043);\n';
   const QUAD = HEAD + 'out vec2 uv;void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,1,1);}';
 
   const program = (vs, fs) => {
@@ -101,19 +104,18 @@
   };
 
   const sky = () => program(QUAD, HEAD + NOISE + FOG + `
-  in vec2 uv;out vec4 o;uniform float uT,uOn,uAspect;
+  in vec2 uv;out vec4 o;uniform float uT,uOn,uAspect;uniform vec2 uMoon;
   void main(){
     vec2 q=vec2(uv.x*uAspect,uv.y);
     float cloud=fbm(q*2.2+vec2(uT*.012,0.));
     vec3 c=FOG*mix(.35,1.5,smoothstep(.2,1.,uv.y));
     c+=vec3(.03,.055,.11)*smoothstep(.42,.85,cloud)*smoothstep(.35,1.,uv.y);
-    float ray=uv.x-.30-(1.-uv.y)*.16;                       // moonlight falling through mist
-    float w=.10+(1.-uv.y)*.13;
-    c+=vec3(.045,.085,.17)*exp(-ray*ray/(w*w))*smoothstep(.1,1.,uv.y)*(.55+.9*fbm(q*3.+vec2(0.,uT*.03)));
+    vec2 m=(uv-uMoon)*vec2(uAspect,1.);float md=length(m);      // the moon, and its halo in the cloud
+    c+=vec3(1.,.90,.74)*(smoothstep(.046,.043,md)*(.12+.85*fbm(m*38.+4.))+exp(-md*6.)*.11*(.35+cloud));
     o=vec4(c*uOn,1.);
   }`);
 
-  const LAMPS = 8;
+  const LAMPS = 10;
   const box = () => program(HEAD + `
   layout(location=0) in vec3 aP;layout(location=1) in vec3 aN;layout(location=2) in float aK;
   uniform mat4 uVP;uniform vec2 uShift;out vec3 P;out vec3 N;flat out float K;
@@ -126,20 +128,24 @@
     float dist=length(P-uEye);
     vec2 s=abs(n.y)>.5?P.xz:(abs(n.x)>.5?P.zy:P.xy);
     float grain=fbm(s*1.7),fine=noise(s*26.);
-    float boards=abs(n.y)>.5?1.:mix(.72,1.,smoothstep(.0,.06,abs(fract(s.y*1.15)-.5)));
-    float holes=abs(n.y)>.5?0.:smoothstep(.05,.03,length(fract(s*vec2(.9,1.15)+vec2(0.,.25))-.5));
-    vec3 alb=vec3(.30,.31,.33)*(.45+.8*grain)*(.86+.22*fine)*boards*(1.-.6*holes);
+    if(K>2.5){o=vec4(vec3(5.,2.3,.6)*(.85+.15*sin(uT*7.+P.x*9.)),1.)*uSolid;return;} // a flame
+    vec2 b=s*vec2(.62,1.7);b.x+=.5*mod(floor(b.y),2.);                 // sandstone in courses
+    vec2 e=abs(fract(b)-.5);
+    float joint=K>.5&&K<1.5?1.:mix(.45,1.,smoothstep(.5,.455,max(e.x+.02,e.y)));
+    vec3 alb=vec3(.47,.35,.245)*(.42+.85*grain)*(.8+.34*fine)*(K>.5&&K<1.5?1.:.72+.5*hash(floor(b)))*joint;
+    if(abs(n.y)<.5&&abs(P.z+8.5)<.01)alb*=.5;                           // the wall sits back in shadow, the carving stands out
+    if(K>.5&&P.y<3.2)alb*=mix(.4,1.3,smoothstep(-8.5,-8.2,P.z));
     bool wet=K>1.5&&n.y>.5;
     float puddle=wet?smoothstep(.34,.62,fbm(P.xz*.42+3.)):0.;
     if(wet)alb*=mix(.5,.16,puddle);
     // moon, very low, so shapes read without looking lit
-    vec3 c=alb*(vec3(.034,.056,.105)*(.25+.75*max(dot(n,normalize(vec3(-.5,.45,.75))),0.))+vec3(.003,.006,.012));
+    vec3 c=alb*((P.y>3.2?3.:1.)*vec3(.040,.056,.088)*(.25+.75*max(dot(n,normalize(vec3(-.5,.45,.75))),0.))+vec3(.003,.006,.012));
     vec3 rn=n;
     if(wet){float a=mix(.075,.012,puddle);rn=normalize(n+vec3(noise(P.xz*7.)-.5,0.,noise(P.xz*7.+9.)-.5)*a*2.);}
     vec3 R=reflect(-V,rn);
     float fres=wet?mix(.06,1.,pow(1.-max(dot(V,rn),0.),4.)):0.;
     for(int i=0;i<${LAMPS};i++){
-      vec3 L=uLamp[i]-P;float d2=dot(L,L);vec3 l=L/sqrt(d2);
+      vec3 L=uLamp[i]-P;float d2=dot(L,L);if(d2>160.)continue;vec3 l=L/sqrt(d2);
       float up=.35+.65*max(dot(l,vec3(0.,-1.,0.)),0.);          // uplights: walls above them catch most
       c+=alb*vec3(1.,.47,.15)*(max(dot(n,l),0.)*up*(wet?.75:2.9)/(.25+d2*.62));
       if(wet)c+=vec3(1.,.45,.14)*fres*pow(max(dot(R,l),0.),mix(70.,520.,puddle))*3.2/(1.+d2*.05);
@@ -147,18 +153,12 @@
     vec3 G=vec3(0.,2.7,0.)-P;float g2=dot(G,G);vec3 g=G/sqrt(g2);
     c+=alb*uGlow*(max(dot(n,g)*.7+.3,0.)*2.1/(.8+g2*.5));
     if(wet)c+=uGlow*fres*pow(max(dot(R,g),0.),mix(9.,26.,puddle))*.55;
-    if(K>.5&&K<1.5&&abs(n.y)<.5){                               // far building: a few lit windows
-      vec2 id=floor(s*vec2(1.5,.95)),f=fract(s*vec2(1.5,.95));
-      float pane=step(.22,f.x)*step(f.x,.78)*step(.2,f.y)*step(f.y,.8);
-      float lit=step(.8,hash(id+3.));
-      c+=pane*mix(vec3(.006,.010,.018),mix(vec3(.10,.20,.24),vec3(.34,.19,.08),step(.5,hash(id)))*(.55+.5*hash(id+9.)),lit);
-    }
     float mist=(1.-exp(-dist*.05))*exp(-max(P.y,0.)*.55)*(.35+.9*fbm(vec2(P.x*.35+uT*.05,P.z*.3+P.y*.6)));
-    c=mix(c,vec3(.040,.062,.105)+uGlow*.012,clamp(mist*.8,0.,.75));                  // ground mist
-    c=mix(FOG*1.15,c,exp(-dist*dist*.0024));
+    c=mix(c,vec3(.046,.052,.070)+uGlow*.012,clamp(mist*.8,0.,.75));                  // ground mist
+    c=mix(FOG*1.15,c,exp(-dist*dist*.0013));
     float wave=uSolid*1.6-length(P.xz)*.032;                         // solid spreads outward, block by block
     if(wave<hash(floor(s*3.))*.3)discard;
-    o=vec4(c+vec3(.05,.09,.2)*smoothstep(.45,.0,wave-hash(floor(s*3.))*.3)*step(uSolid,.999),1.);
+    o=vec4(c+vec3(.2,.13,.06)*smoothstep(.45,.0,wave-hash(floor(s*3.))*.3)*step(uSolid,.999),1.);
   }`);
 
   const wire = () => program(HEAD + `
@@ -172,8 +172,8 @@
     gl_Position=uVP*vec4(P,1.);
     float fade=1./(1.+gl_Position.w*.055);
     gl_Position.xy+=uShift*gl_Position.w;
-    C=grass>.5?vec4(vec3(.085,.085,.018)*(.08+aM.x*.8)*aM.y,uSolid)
-      :vec4(vec3(.50,.66,1.)*(aM.x>p-.02&&p<1.?2.4:1.),step(.001,p)*fade*(1.-uSolid)*.8);
+    C=grass>.5?vec4(vec3(.085,.075,.018)*(.08+aM.x*.8)*aM.y,uSolid)
+      :vec4(vec3(1.,.78,.48)*(aM.x>p-.02&&p<1.?2.4:1.),step(.001,p)*fade*(1.-uSolid)*.8);
   }`, HEAD + 'in vec4 C;out vec4 o;void main(){o=vec4(C.rgb*C.a,C.a);}');
 
   const beam = () => program(HEAD + `
@@ -215,7 +215,7 @@
     gl_PointSize=max(uPx*size*(uFlip>.5?2.6:1.)/w,1.);
     gl_Position.xy+=uShift*w;
     float tw=.72+.28*sin(uT*(1.+aS.y*2.5)+h.z*4.);
-    vec3 col=mix(uTint,vec3(1.,.07,.03)*1.5,clamp(f,0.,1.)*(1.-amb));
+    vec3 col=mix(uTint*mix(vec3(1.2,.80,.50),vec3(.92,1.,1.12),smoothstep(.9,4.4,p.y)),vec3(1.,.07,.03)*1.6,clamp(f,0.,1.)*(1.-amb));
     float a=mix(.16+.5*aS.y*aS.y,.22,amb)*tw*on*uGain;
     a*=mix(1.25,.55,clamp((w-7.6)/3.6,0.,1.));                       // nearer grains brighter: gives volume
     a*=1.+k*.9+burst*.25;
@@ -272,34 +272,41 @@
     c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);                        // filmic curve
     c=pow(clamp(c,0.,1.),vec3(1./2.0));
     vec2 q=(p-uShade.xy)/uShade.zw;                                // shade behind the text on the first and last screens
-    c=mix(c,vec3(.020,.027,.047),uShade.z<0.?smoothstep(0.,.46,(p.y-uShade.y)/uShade.w)*-.88*uShade.z:.86*smoothstep(1.,.12,length(q)));
+    c=mix(c,vec3(.024,.021,.024),uShade.z<0.?smoothstep(0.,.46,(p.y-uShade.y)/uShade.w)*-.88*uShade.z:.86*smoothstep(1.,.12,length(q)));
     c*=1.-.38*sA*exp(-max(A.x,0.)/20.)*(1.-a);                   // soft shadow under the panels
-    c=mix(c,c*(.46+clear*.2)+vec3(.020,.028,.046),a);
-    c+=b*vec3(.050,.060,.080);
-    c=mix(c,vec3(.905,.928,.962),fill*b);
-    c+=vec3(.80,.90,1.)*(rim(A,p,bzA)*sA*(1.-b)+rim(B,p,bzB)*sB*(1.-fill*.6));
+    c=mix(c,c*(.46+clear*.2)+vec3(.032,.028,.029),a);
+    c+=b*vec3(.078,.064,.050);
+    c=mix(c,vec3(.960,.925,.865),fill*b);
+    c+=vec3(1.,.92,.80)*(rim(A,p,bzA)*sA*(1.-b)+rim(B,p,bzB)*sB*(1.-fill*.6));
     c+=(hash(uv*917.+fract(uT))-.5)*.022;                          // grain, hides banding in the dark
-    o=vec4(max(c,vec3(.016,.022,.038)),1.);
+    o=vec4(max(c,vec3(.020,.018,.021)),1.);
   }`);
 
   /* ---------- geometry ---------- */
 
-  const solids = [ // centre xyz, size xyz, kind (0 concrete, 1 windows, 2 wet)
+  // The Sun Temple at Konark, reduced to blocks: a platform with carved wheels, and a stepped roof behind it.
+  const solids = [ // centre xyz, size xyz, kind (0 stone, 1 carved wheel, 2 wet, 3 flame)
     [0, -0.5, -14, 60, 1, 60, 2],
     [0, 0.1, 0, 5.2, 0.2, 5.2, 2], [0, 0.3, 0, 4.2, 0.2, 4.2, 2], [0, 0.5, 0, 3.2, 0.2, 3.2, 2],
-    [0, 5.25, 0, 1.7, 0.32, 1.7, 0], [0, 5.62, 0, 2.7, 0.32, 2.7, 0], [0, 5.99, 0, 3.8, 0.32, 3.8, 0],
-    [0, 6.36, 0, 5.0, 0.32, 5.0, 0], [0, 6.85, 0, 6.4, 0.6, 6.4, 0],
-    [-11, 0.15, -6, 7, 0.3, 26, 2], [-11.6, 0.45, -6, 5.8, 0.3, 26, 2], [-12.2, 0.75, -6, 4.6, 0.3, 26, 2],
-    [11, 0.15, -6, 7, 0.3, 26, 2], [11.6, 0.45, -6, 5.8, 0.3, 26, 2],
-    [-15, 7, -20, 12, 16, 10, 1], [14, 5.5, -19, 13, 13, 9, 1], [1, 1.4, -24, 26, 2.8, 1, 0],
+    [0, 1.7, -11.5, 34, 3.4, 6, 0], [0, 0.2, -11.4, 34, 0.4, 6.6, 0], [0, 0.52, -11.4, 34, 0.2, 6.3, 0],
+    [0, 3.1, -11.4, 34, 0.16, 6.3, 0], [0, 3.45, -11.4, 34, 0.3, 6.7, 0],
+    [0, 5.1, -16, 12.6, 3.2, 8, 0], [0, 6.5, -16, 13.4, 0.3, 8.8, 0],
+    [-4.6, 5.1, -11.9, 1.1, 3, 0.5, 0], [-2.4, 5.1, -11.9, 0.8, 3, 0.5, 0], [2.4, 5.1, -11.9, 0.8, 3, 0.5, 0], [4.6, 5.1, -11.9, 1.1, 3, 0.5, 0],
   ];
-  const lampAt = [];
-  for (const [x, z] of [[-5.4, 0.6], [5.4, 0.6], [-5.8, -5.2], [5.8, -5.2], [-6.2, -11], [6.2, -11]]) {
-    solids.push([x, 5.5, z, 1.15, 11, 1.15, 0]);
-    lampAt.push([x * 0.84, 0.3, z + 0.85]);
+  for (let i = 0, y = 6.8; i < 12; i++) { // roof: three groups of steps, each smaller than the last
+    const w = 13.8 - i * 0.92 - ((i / 4) | 0) * 0.5, gap = i % 4 === 3 ? 0.42 : 0.12;
+    solids.push([0, y + 0.1, -16, w, 0.2, w * 0.66, 1], [0, y + 0.2 + gap / 2, -16, w - 1.1, gap, (w - 1.1) * 0.66, 1]);
+    y += 0.2 + gap;
   }
-  lampAt.push([-9.4, 0.9, -13.5], [9.6, 0.9, -13]);
+  solids.push([0, 11.25, -16, 1.5, 0.5, 1.5, 1], [0, 11.65, -16, 2.1, 0.32, 2.1, 1], [0, 12, -16, 0.7, 0.5, 0.7, 1]);
+  const lampAt = [], wheelsAt = [-10.4, -7, -3.6, 3.6, 7, 10.4];
+  for (const [x, z] of [[-5, 0.4], [5, 0.4], [-5.6, -4.6], [5.6, -4.6]]) { // lamp posts
+    solids.push([x, 0.12, z, 0.95, 0.24, 0.95, 0], [x, 0.6, z, 0.5, 0.8, 0.5, 0], [x, 1.06, z, 0.8, 0.14, 0.8, 0], [x, 1.23, z, 0.07, 0.2, 0.07, 3]);
+    lampAt.push([x, 1.5, z]);
+  }
+  for (const x of [-8.7, -5.3, -1.9, 1.9, 5.3, 8.7]) { solids.push([x, 0.1, -7.7, 0.4, 0.2, 0.4, 0], [x, 0.29, -7.7, 0.07, 0.18, 0.07, 3]); lampAt.push([x, 0.55, -7.5]); }
 
+  solids.sort((a, b) => b[2] - a[2]); // nearest first, so hidden stone is never shaded
   const tri = [], lines = [];
   for (const [cx, cy, cz, sx, sy, sz, kind] of solids) {
     const c = [cx, cy, cz], h = [sx / 2, sy / 2, sz / 2];
@@ -319,8 +326,30 @@
       lines.push(...p, ...q, 0, delay, 0, ...p, ...q, 1, delay, 0);
     }
   }
-  // Grass around the lamps
-  for (const [lx, , lz] of lampAt) for (let i = 0; i < 260; i++) {
+  // The wheels on the platform wall: two rims, eight broad spokes, eight thin ones, a hub
+  for (const cx of wheelsAt) {
+    const cy = 1.82, back = -8.5, R = 1.3;
+    const at = (r, a, z) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r, back + z];
+    const quad = (a, b, c, d, n) => { for (const p of [a, b, c, a, c, d]) tri.push(...p, ...n, 1); };
+    const plate = (pts, z) => pts.forEach((p, i) => { // a flat piece, raised by z, with its edges
+      const q = pts[(i + 1) % pts.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), up = (v, k) => [cx + v[0], cy + v[1], back + k];
+      quad(up(p, 0), up(q, 0), up(q, z), up(p, z), [(q[1] - p[1]) / l, (p[0] - q[0]) / l, 0]);
+      if (i > 1) tri.push(...up(pts[0], z), 0, 0, 1, 1, ...up(pts[i - 1], z), 0, 0, 1, 1, ...up(p, z), 0, 0, 1, 1);
+    });
+    for (const [r0, r1, z] of [[1.0, 1.24, 0.3], [0.86, 0.92, 0.2], [0, 0.24, 0.42]]) for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * TAU, b = ((i + 1) / 48) * TAU, m = (a + b) / 2, n = [Math.cos(m), Math.sin(m), 0];
+      quad(at(r0 * R, a, z), at(r1 * R, a, z), at(r1 * R, b, z), at(r0 * R, b, z), [0, 0, 1]);
+      quad(at(r1 * R, a, 0), at(r1 * R, b, 0), at(r1 * R, b, z), at(r1 * R, a, z), n);
+      if (r0) quad(at(r0 * R, a, 0), at(r0 * R, b, 0), at(r0 * R, b, z), at(r0 * R, a, z), n.map((v) => -v));
+      if (r1 > 1) lines.push(...at(r1 * R, a, z), ...at(r1 * R, b, z), 0, 0.5, 0, ...at(r1 * R, a, z), ...at(r1 * R, b, z), 1, 0.5, 0);
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU, broad = i % 2 === 0, turn = ([r, t]) => [(Math.cos(a) * r - Math.sin(a) * t) * R, (Math.sin(a) * r + Math.cos(a) * t) * R];
+      plate((broad ? [[0.2, -0.03], [0.62, -0.13], [1.02, -0.03], [1.02, 0.03], [0.62, 0.13], [0.2, 0.03]] : [[0.2, -0.018], [1.02, -0.018], [1.02, 0.018], [0.2, 0.018]]).map(turn), broad ? 0.24 : 0.14);
+    }
+  }
+  // Grass around the lamp posts
+  for (const [lx, , lz] of lampAt.slice(0, 4)) for (let i = 0; i < 260; i++) {
     const a = rnd() * TAU, r = Math.sqrt(rnd()) * 1.5, x = lx + Math.cos(a) * r * 1.1, z = lz - 0.3 + Math.sin(a) * r * 0.6;
     const top = 0.12 + rnd() * 0.42 * (1.2 - r / 1.5), near = 1.5 / (0.5 + r);
     const e = [x, 0, z, x + (rnd() - 0.5) * 0.22, top, z + (rnd() - 0.5) * 0.12];
@@ -680,22 +709,21 @@
     const home = homes.map(rect).find((q) => q.bottom > 0 && q.top < vh), W = innerWidth, y = home && home.top, H = home && home.height;
     if (!home) gl.uniform4f(u.uShade, -1e5, -1e5, 1, 1);
     else if (W <= 900) gl.uniform4f(u.uShade, 0, y + H * 0.38, Math.min(-0.001, -page), H * 0.62);
-    else gl.uniform4f(u.uShade, home.left + W * 0.09 + (vh <= 780 ? 170 : 0), y + H * 0.85, W * 0.46, H * 0.56);
+    else gl.uniform4f(u.uShade, home.left + W * 0.09 + 170, y + H * 0.85, W * 0.46, H * 0.56);
     gl.uniform2f(u.uRes, canvas.clientWidth, vh); gl.uniform2f(u.uG, S.glass, S.burst < 1 ? S.build ** 0.3 * (1 - S.burst) + (entered ? 0 : 0.6 * (1 - S.build ** 0.3)) : S.glass);
     gl.uniform3f(u.uPtr, ptr.x, ptr.y, ptr.on);
   }
 
   /* ---------- state ---------- */
 
-  const looks = { // glow tint, camera swing, brightness (dense shapes need less)
-    broken: { tint: [0.74, 0.86, 1.15], yaw: -0.05 },
-    coins: { tint: [1.12, 0.92, 0.6], yaw: 0.12, gain: 0.7 }, jars: { tint: [0.56, 0.78, 1.25], yaw: -0.1, gain: 0.7 }, gate: { tint: [0.6, 1.02, 0.8], yaw: 0.14 },
-    pulse: { tint: [0.55, 1.02, 0.98], yaw: -0.18 }, tower: { tint: [1.08, 0.90, 0.68], yaw: 0.2 },
-    sheet: { tint: [0.80, 0.76, 1.16], yaw: -0.08, gain: 0.8 }, whole: { tint: [0.9, 0.94, 1.06], yaw: 0.04 },
+  const looks = { // camera swing, brightness (dense shapes need less), how close the camera stands
+    broken: { yaw: -0.05, near: 0.8 }, coins: { yaw: 0.12 }, jars: { yaw: -0.1, gain: 0.9 }, gate: { yaw: 0.14 },
+    pulse: { yaw: -0.18 }, tower: { yaw: 0.2 }, sheet: { yaw: -0.08, gain: 0.8 }, whole: { yaw: 0.04, near: 0.8 },
   };
   const lookOf = (name) => looks[name.split('.')[0]];
   const calm = ['whole', 'coins', 'coins.c', 'jars', 'gate', 'gate.b', 'sheet', 'sheet.a']; // nothing has failed here, so no red light
-  const S = { build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, tint: [...looks.broken.tint], bad: 1, gain: 1, hush: 1, burst: 0, glass: 0 };
+  const SAND = [1.08, 0.88, 0.64];
+  const S = { near: 1, build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, bad: 1, gain: 1, hush: 1, burst: 0, glass: 0 };
   const goal = { dim: 1, hush: 1, sx: 0, sy: 0, mx: 0, my: 0, push: 0 };
   let entered = false, holding = false, auto = false, T = 0, last = 0, raf = 0;
 
@@ -722,7 +750,7 @@
     const tall = innerWidth <= 900 || innerWidth < innerHeight;
     const text = 'dim' in current.dataset && !header.classList.contains('open'); // reading: the scene steps back, the grains most of all
     goal.dim = text ? 0.42 : 1; goal.hush = text ? 0.5 : 1;
-    goal.sx = tall ? 0 : current.classList.contains('home') ? 0.36 : text ? -0.1 : -0.28;
+    goal.sx = tall ? 0 : current.classList.contains('home') ? 0.44 : text ? -0.1 : -0.28;
     goal.sy = tall ? (current.classList.contains('home') ? 0.46 : 0.34) : 0;
     if (still) { settle(); draw(); }
   }
@@ -730,7 +758,7 @@
   function settle() {
     S.build = S.solid = S.on = S.burst = S.glass = 1; S.dim = goal.dim; S.hush = goal.hush; S.sx = goal.sx; S.sy = goal.sy;
     const look = lookOf(shapeName);
-    S.yaw = look.yaw; S.gain = look.gain || 1; S.tint = [...look.tint]; S.bad = calm.includes(shapeName) ? 0 : 1;
+    S.yaw = look.yaw; S.gain = look.gain || 1; S.near = look.near || 1; S.bad = calm.includes(shapeName) ? 0 : 1;
   }
 
   /* ---------- frame ---------- */
@@ -756,12 +784,12 @@
     S.yaw = mix(S.yaw, look.yaw, k * 0.6);
     S.gain = mix(S.gain, look.gain || 1, k);
     S.bad = mix(S.bad, calm.includes(shapeName) ? 0 : 1, k);
-    S.tint = S.tint.map((v, i) => mix(v, look.tint[i], k));
+    S.near = mix(S.near, look.near || 1, k * 0.6);
   }
 
   function camera() {
     const asp = W / H, tall = asp < 1;
-    const out = 1 - ease(S.solid), dist = (tall ? 12.6 : 9.6) + out * 5;
+    const out = 1 - ease(S.solid), dist = (tall ? 12.6 : 9.6 * S.near) + out * 5;
     const yaw = S.yaw + S.mx * 0.07, ey = 2.35 + S.my * 0.22 + out * 0.8;
     const eye = [Math.sin(yaw) * dist, ey, Math.cos(yaw) * dist], at = [0, tall ? 2.6 : 2.85, 0];
     const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
@@ -781,7 +809,7 @@
   function draw() {
     resize();
     const cam = camera(), pulseGlow = 0.9 + 0.1 * Math.sin(T * 0.9);
-    const lit = S.on * pulseGlow, glow = S.tint.map((v, i) => (v * 0.85 + [0.32, 0.02, 0][i] * S.bad) * lit);
+    const lit = S.on * pulseGlow, glow = SAND.map((v, i) => (v * 0.85 + [0.32, 0.02, 0][i] * S.bad) * lit);
     const use = (p) => {
       gl.useProgram(p.p);
       if (p.u.uVP) gl.uniformMatrix4fv(p.u.uVP, false, cam.vp);
@@ -798,6 +826,7 @@
 
     let u = use(P.sky);
     gl.uniform1f(u.uOn, 0.12 + 0.35 * S.build + 0.53 * S.solid); gl.uniform1f(u.uAspect, W / H);
+    gl.uniform2f(u.uMoon, 0.62 - S.sx * 0.6, 0.87); // left of the roof on the first screen, right of it beside the projects
     gl.bindVertexArray(VAO.none); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.enable(gl.DEPTH_TEST);
@@ -814,7 +843,7 @@
       u = use(P.beam); gl.uniform3fv(u.uRight, cam.r); gl.uniform1f(u.uOn, S.on);
       gl.bindVertexArray(VAO.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       u = use(P.point);
-      gl.uniform3fv(u.uMouse, cam.mouse); gl.uniform3fv(u.uTint, S.tint);
+      gl.uniform3fv(u.uMouse, cam.mouse); gl.uniform3fv(u.uTint, SAND);
       gl.uniform1f(u.uM, morph); gl.uniform1f(u.uOn, S.on); gl.uniform1f(u.uRot, still ? 0.3 : Math.sin(T * 0.32) * 0.5);
       gl.uniform1f(u.uPx, H * (W < H ? 0.036 : 0.034)); gl.uniform1f(u.uGain, (small ? 1.7 : 0.92) * S.gain * S.hush);
       gl.bindVertexArray(VAO.point);
@@ -917,6 +946,7 @@
   document.documentElement.classList.add('gl');
   if (still) {
     entered = true; settle(); draw();
+    document.fonts.ready.then(draw); // the font can move the buttons after the first picture
     ['scroll', 'resize', 'change', 'click', 'mouseover'].forEach((e) => addEventListener(e, () => requestAnimationFrame(draw), { passive: true }));
     return;
   }

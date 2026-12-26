@@ -1,6 +1,6 @@
 # soum-code.github.io
 
-[![The portfolio's first screen: a glowing stone wheel with one broken red spoke, in a courtyard at night](preview.jpg)](https://soum-code.github.io/)
+[![The portfolio's first screen: a glowing wheel with one broken red spoke, in front of a moonlit stone temple with carved wheels](preview.jpg)](https://soum-code.github.io/)
 
 **[Open the site](https://soum-code.github.io/)**
 
@@ -17,7 +17,7 @@ I build LLM agent systems, then check where they fail. Each of the six main proj
 
 Smaller projects, including the team project AgentTrace, are listed under More.
 
-The wheel on the first and last screen is after the ones at Konark. It starts with one broken spoke and ends whole.
+The setting is after the Sun Temple at Konark in Odisha: a stepped roof, a platform with carved wheels, and lamps. The wheel in front starts with one broken spoke and ends whole. Everything is sand and stone, so red only ever means that something failed.
 
 ## How it is made
 
