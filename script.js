@@ -60,33 +60,6 @@
     set.addEventListener('change', (e) => { pick(e.target.value); show(set, e.target.value); });
   });
 
-  // AgentTrace: guess the step that went wrong
-  let picked = null; // step under the pointer, 0 to 6
-  {
-    const BAD = 5, steps = [...document.querySelectorAll('.run button')], hint = $('#hint'), answer = $('#answer'), reveal = $('#reveal');
-    const solve = (text) => {
-      hint.textContent = text; hint.hidden = !text;
-      answer.hidden = false; reveal.hidden = true;
-      steps.forEach((b, i) => { b.disabled = true; b.parentElement.classList.toggle('bad', i === BAD); });
-      picked = null;
-      show(answer, 'trace.hit');
-      answer.focus(); // the button that had focus is gone, and on a phone the answer is off screen
-    };
-    answer.hidden = true; answer.tabIndex = -1;
-    steps.forEach((b, i) => {
-      b.addEventListener('click', () => {
-        if (i === BAD) return solve('You found it.');
-        b.parentElement.classList.add('ok');
-        b.dataset.note = i === BAD + 1 ? 'Repeats an earlier mistake' : 'This step is fine'; // shown in the row on phones
-        hint.hidden = false; reveal.hidden = false;
-        hint.textContent = i === BAD + 1 ? 'Close. Step 7 is wrong, but only because it repeats an earlier mistake.' : `Step ${i + 1} is fine. Try another one.`;
-      });
-      ['pointerenter', 'focus'].forEach((e) => b.addEventListener(e, () => { if (!b.disabled) picked = i; }));
-      ['pointerleave', 'blur'].forEach((e) => b.addEventListener(e, () => { picked = null; }));
-    });
-    reveal.addEventListener('click', () => solve(''));
-  }
-
   // Phone menu
   const menu = $('#menu');
   const openMenu = (on) => { if (on === header.classList.contains('open')) return; header.classList.toggle('open', on); menu.setAttribute('aria-expanded', on); onMenu(); if (on) links[0].focus(); };
@@ -216,7 +189,7 @@
   const point = () => program(HEAD + `
   layout(location=0) in vec4 aFrom;layout(location=1) in vec4 aTo;layout(location=2) in vec3 aS;
   uniform mat4 uVP;uniform vec2 uShift;uniform vec3 uMouse,uTint;
-  uniform float uM,uT,uRot,uOn,uPx,uFlip,uGain;uniform vec4 uPick;out vec4 C;
+  uniform float uM,uT,uRot,uOn,uPx,uFlip,uGain;out vec4 C;
   void main(){
     float m=clamp(uM*1.6-aS.x*.6,0.,1.);m=m*m*(3.-2.*m);
     vec3 p=mix(aFrom.xyz,aTo.xyz,m);
@@ -230,8 +203,6 @@
     float on=clamp(uOn*1.7-aS.y*.7,0.,1.);on=1.-pow(1.-on,3.);
     vec3 far=vec3(cos(h.x)*4.*aS.z,-2.1+aS.y*.2,sin(h.x)*4.*aS.z);     // rise off the plinth
     if(amb<.5)p=mix(far,p,on);else p+=vec3(sin(uT*.13+h.x),sin(uT*.17+h.y)*.6,cos(uT*.11+h.z))*.5;
-    vec3 near=p-uPick.xyz;float pick=exp(-dot(near,near)*16.)*uPick.w*(1.-amb);
-    p+=normalize(near+1e-4)*pick*.1;
     float c=cos(uRot),s=sin(uRot);
     if(amb<.5)p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);
     p.y+=2.7;
@@ -247,7 +218,7 @@
     vec3 col=mix(uTint,vec3(1.,.07,.03)*1.5,clamp(f,0.,1.)*(1.-amb));
     float a=mix(.16+.5*aS.y*aS.y,.22,amb)*tw*on*uGain;
     a*=mix(1.25,.55,clamp((w-7.6)/3.6,0.,1.));                       // nearer grains brighter: gives volume
-    a*=1.+k*.9+burst*.25+pick*2.2;
+    a*=1.+k*.9+burst*.25;
     if(uFlip>.5)a*=.22*smoothstep(-5.2,-.8,p.y);
     C=vec4(col*a,1.);
   }`, HEAD + `in vec4 C;out vec4 o;void main(){float d=length(gl_PointCoord-.5)*2.;float a=max(1.-d,0.);o=vec4(C.rgb*a*a*(1.+a),1.);}`);
@@ -412,26 +383,58 @@
     ]);
   };
 
-  // An agent run: steps joined in order. State 2: the bad step turns red and three rings of checks close in on it.
-  const stepAt = (i) => [-1.95 + i * 0.65, 0.95 * Math.sin(i * 1.25 + 0.5) * (1 - i * 0.05), 0.55 * Math.cos(i * 1.7)];
-  const trace = () => {
-    const at = stepAt, bad = 5, B = at(bad);
-    const node = () => { const c = at((rnd() * 7) | 0); return ball(...c, rnd() < 0.7 ? 0.2 : 0.09); };
-    const link = () => {
-      const i = (rnd() * 6) | 0, a = at(i), b = at(i + 1), t = rnd(), e = ease(t);
-      const p = [mix(a[0], b[0], t) + g() * 0.012, mix(a[1], b[1], e) + g() * 0.012, mix(a[2], b[2], e) + g() * 0.012];
-      return [...p, 0, ...p, i === bad ? clamp(1 - t * 1.5) : i === bad - 1 ? clamp(t * 3 - 2) : 0];
+  // 42 actions, each killed right after it went through. States: before, then the repeats under each guard.
+  // By tool: 0-14 keep no record and take no key, 15-16 and 24-41 can be looked up, 17-23 honour a key. The first 21 do harm when repeated.
+  const coins = () => {
+    const twice = [() => false, () => true, (i) => i < 17 || i > 23, () => false];
+    const coin = (extra) => () => {
+      const i = (rnd() * 42) | 0, a = rnd() * TAU, rim = rnd() < 0.45, r = 0.17 * (rim ? 1 : Math.sqrt(rnd()));
+      const x = ((i % 7) - 3) * 0.58, y = (2.5 - ((i / 7) | 0)) * 0.52, z = (rnd() < 0.5 ? -1 : 1) * 0.03;
+      return twice.flatMap((again, s) => {
+        const two = extra && again(i), q = s === 3 && i < 15 ? 0.17 : r, d = two ? 0.14 : 0; // stopped for a person: an empty ring
+        return [x + Math.cos(a) * q + d, y + Math.sin(a) * q + d, z + d * 1.7, two && i < 21 ? 1 : 0];
+      });
     };
-    const ring = (r, tx, ty) => () => {
-      const p = hoop(r, 0.006), y = p[1] * Math.cos(tx), z = p[1] * Math.sin(tx);
-      return [...node(), B[0] + p[0] * Math.cos(ty) + z * Math.sin(ty), B[1] + y, B[2] - p[0] * Math.sin(ty) + z * Math.cos(ty), 0];
+    return make([[5, coin(false)], [4, coin(true)]], 4);
+  };
+
+  // Ten right results per column, for three ways to search. What a search misses lies red on the floor. States: the caller may see less and less.
+  const jars = () => {
+    const recall = [[0.987, 0.987, 0.992], [0.091, 0.905, 1], [0.01, 0.746, 1], [0.001, 0.327, 1]];
+    const disc = () => {
+      const k = (rnd() * 3) | 0, u = rnd(), a = rnd() * TAU, r = 0.44 * (rnd() < 0.55 ? 1 : Math.sqrt(rnd())), X = (k - 1) * 1.35;
+      const y = -1.4 + (Math.floor(u * 10) + 0.25 + rnd() * 0.5) * 0.29, far = 0.3 + rnd() * 0.55, low = -1.72 + rnd() * rnd() * 0.3;
+      return recall.flatMap((row) => (u < row[k] ? [X + Math.cos(a) * r, y, Math.sin(a) * r, 0] : [X + Math.cos(a) * far, low, Math.sin(a) * far + 0.25, 1]));
     };
-    return make([
-      [30, () => { let i = (rnd() * 6) | 0; if (i >= bad) i++; const p = ball(...at(i), rnd() < 0.7 ? 0.2 : 0.09); return [...p, ...p]; }],
-      [6, () => [...ball(...B, rnd() < 0.7 ? 0.2 : 0.09), ...ball(...B, 0.25 * (rnd() < 0.72 ? 1 : 1 + rnd() * rnd() * 1.1), 1)]],
-      [15, link],
-      [8, ring(0.44, 0.35, 0.5)], [10, ring(0.6, 0.95, -0.6)], [12, ring(0.78, 1.2, 0.35)],
-    ], 2);
+    const frame = () => { // the empty column: two rims and four posts
+      const X = (((rnd() * 3) | 0) - 1) * 1.35, post = rnd() < 0.5, a = post ? (((rnd() * 4) | 0) + 0.5) / 4 * TAU : rnd() * TAU;
+      const p = [X + Math.cos(a) * 0.52, post ? mix(-1.45, 1.55, rnd()) : rnd() < 0.5 ? -1.45 : 1.55, Math.sin(a) * 0.52, 0];
+      return recall.flatMap(() => p);
+    };
+    return make([[80, disc], [20, frame]], 4);
+  };
+
+  // UpgradeGate's evidence while answers arrive. Top rail: PASS, bottom rail: FAIL. Computed with its own gate from the recorded SQuAD runs:
+  // log(evidence) / log(40) of the stronger side, at even steps up to the question where it stopped (92, 1,500 and 827 of 1,500).
+  const gate = () => {
+    const runs = [
+      [92, [0, .02, .14, .16, .17, .19, .21, .23, .26, .28, .3, .32, .47, .5, .52, .55, .57, .6, .63, .66, .69, .71, .74, .77, .8, .83, .86, .9, .93, .96, 1]],
+      [1500, [0, 0, 0, .11, 0, 0, .19, .13, .17, .1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+      [827, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.1, -.06, -.42, -.42, -.53, -.57, -.62, -.63, -.6, -.6, -.65, -.84, -.71, -.85, -1]],
+    ];
+    const at = ([stop, y], t) => { const i = Math.min(29, (t * 30) | 0); return [-2 + 4 * (stop / 1500) * t, 1.2 * mix(y[i], y[i + 1], t * 30 - i)]; };
+    const red = (s, y) => (s === 2 ? clamp(-y * 1.5) : 0);
+    const line = () => {
+      const t = rnd(), z = (rnd() * 2 - 1) * 0.34, a = g() * 0.014, b = g() * 0.014;
+      return runs.flatMap((r, s) => { const [x, y] = at(r, t); return [x + a, y + b, z, red(s, y)]; });
+    };
+    const end = () => { const p = ball(0, 0, 0, 0.15); return runs.flatMap((r, s) => { const [x, y] = at(r, 1); return [x + p[0], y + p[1], p[2], red(s, y)]; }); };
+    const rail = () => {
+      const side = rnd() < 0.5 ? 1 : -1, tie = rnd() < 0.35, x = tie ? -2 + ((rnd() * 16) | 0) * (4 / 15) : (rnd() * 2 - 1) * 2;
+      const p = [x + g() * 0.01, side * 1.2 + g() * 0.012, tie ? (rnd() * 2 - 1) * 0.42 : (rnd() < 0.5 ? -1 : 1) * 0.42];
+      return runs.flatMap((_, s) => [...p, s === 2 && side < 0 ? 0.8 : 0]);
+    };
+    return make([[42, line], [8, end], [50, rail]], 3);
   };
 
   // 17 good answers as 17 signals. A red one is a false alarm: 1 of them, or 16 with the drift signal on.
@@ -507,9 +510,13 @@
     ], 4);
   };
 
+  // On a phone the panel covers the lower half of a shape, so these three are smaller and higher there.
+  const lift = (build) => () => { const list = build(); if (small) list.forEach((d) => d.forEach((v, i) => { if (i % 4 < 3) d[i] = v * 0.7 + (i % 4 === 1 ? 0.55 : 0); })); return list; };
+
   // Shapes are built when first needed, or in quiet moments after the page has opened.
   const groups = [
-    [['broken'], () => [wheel(true)]], [['trace', 'trace.hit'], trace], [['pulse', 'pulse.on'], pulse],
+    [['broken'], () => [wheel(true)]], [['coins', 'coins.a', 'coins.b', 'coins.c'], lift(coins)], [['jars', 'jars.b', 'jars.c', 'jars.d'], lift(jars)],
+    [['gate', 'gate.b', 'gate.c'], lift(gate)], [['pulse', 'pulse.on'], pulse],
     [['tower', 'tower.self', 'tower.other', 'tower.prm'], tower], [['sheet', 'sheet.a', 'sheet.b', 'sheet.c'], sheet], [['whole'], () => [wheel(false)]],
   ];
   // A few grains stay behind as dust in the air (w = 2 marks them)
@@ -590,11 +597,10 @@
 
   const slabs = [...document.querySelectorAll('.play, .sum, .panels, .top nav')];
   const pills = [...document.querySelectorAll('main .btn, fieldset:not(.line) label')];
-  const run = $('.run'), nav = header.querySelector('nav'), lens = $('#hold');
+  const nav = header.querySelector('nav'), lens = $('#hold');
   // A droplet slides to its target like a spring. It moves inside `home`, so scrolling never shakes it.
   const drops = [
     { home: nav, to: () => nav.querySelector('[aria-current]'), fill: 0.1 },
-    { home: run, to: () => (picked === null ? null : run.children[picked]), fill: 0.05, r: 12 },
     ...[...document.querySelectorAll('fieldset')].map((f) => ({ home: f, to: () => { const i = f.querySelector(':checked'); return i && i.parentElement; }, fill: f.matches('.line') ? 0.1 : 0.94 })),
   ];
   const hovers = matchMedia('(hover:hover)').matches; // a tap leaves :hover stuck on phones
@@ -666,7 +672,7 @@
         d.size = mix(d.size, on ? 1 : 0, still ? 1 : 1 - Math.exp(-dt * 11));
         if (d.size < 0.02) { d.at = null; return; }
         const fast = Math.min(26, Math.hypot(d.v[0], d.v[1]) * 0.05), pad = (1 - d.size) * d.at[3] * 0.5;
-        put(H.left + d.at[0] + pad, H.top + d.at[1] + pad, d.at[2] - pad * 2, d.at[3] - pad * 2, d.r || 99, d.fill * d.size, 3 + fast);
+        put(H.left + d.at[0] + pad, H.top + d.at[1] + pad, d.at[2] - pad * 2, d.at[3] - pad * 2, 99, d.fill * d.size, 3 + fast);
       });
       count[2] = n;
     }
@@ -682,13 +688,14 @@
   /* ---------- state ---------- */
 
   const looks = { // glow tint, camera swing, brightness (dense shapes need less)
-    broken: { tint: [0.74, 0.86, 1.15], yaw: -0.05 }, trace: { tint: [0.56, 0.78, 1.25], yaw: 0.16, gain: 0.5, sx: -0.38 },
+    broken: { tint: [0.74, 0.86, 1.15], yaw: -0.05 },
+    coins: { tint: [1.12, 0.92, 0.6], yaw: 0.12, gain: 0.7 }, jars: { tint: [0.56, 0.78, 1.25], yaw: -0.1, gain: 0.7 }, gate: { tint: [0.6, 1.02, 0.8], yaw: 0.14 },
     pulse: { tint: [0.55, 1.02, 0.98], yaw: -0.18 }, tower: { tint: [1.08, 0.90, 0.68], yaw: 0.2 },
     sheet: { tint: [0.80, 0.76, 1.16], yaw: -0.08, gain: 0.8 }, whole: { tint: [0.9, 0.94, 1.06], yaw: 0.04 },
   };
   const lookOf = (name) => looks[name.split('.')[0]];
-  const calm = ['whole', 'trace', 'sheet', 'sheet.a']; // nothing has failed here, so no red light
-  const S = { build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, tint: [...looks.broken.tint], bad: 1, gain: 1, hush: 1, pick: 0, at: [0, 0, 0], burst: 0, glass: 0 };
+  const calm = ['whole', 'coins', 'coins.c', 'jars', 'gate', 'gate.b', 'sheet', 'sheet.a']; // nothing has failed here, so no red light
+  const S = { build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, tint: [...looks.broken.tint], bad: 1, gain: 1, hush: 1, burst: 0, glass: 0 };
   const goal = { dim: 1, hush: 1, sx: 0, sy: 0, mx: 0, my: 0, push: 0 };
   let entered = false, holding = false, auto = false, T = 0, last = 0, raf = 0;
 
@@ -715,7 +722,7 @@
     const tall = innerWidth <= 900 || innerWidth < innerHeight;
     const text = 'dim' in current.dataset && !header.classList.contains('open'); // reading: the scene steps back, the grains most of all
     goal.dim = text ? 0.42 : 1; goal.hush = text ? 0.5 : 1;
-    goal.sx = tall ? 0 : current.classList.contains('home') ? 0.36 : text ? -0.1 : lookOf(shapeName).sx || -0.28;
+    goal.sx = tall ? 0 : current.classList.contains('home') ? 0.36 : text ? -0.1 : -0.28;
     goal.sy = tall ? (current.classList.contains('home') ? 0.46 : 0.34) : 0;
     if (still) { settle(); draw(); }
   }
@@ -749,8 +756,6 @@
     S.yaw = mix(S.yaw, look.yaw, k * 0.6);
     S.gain = mix(S.gain, look.gain || 1, k);
     S.bad = mix(S.bad, calm.includes(shapeName) ? 0 : 1, k);
-    if (picked !== null) S.at = stepAt(picked);
-    S.pick = mix(S.pick, picked !== null && shapeName === 'trace' ? 1 : 0, fast);
     S.tint = S.tint.map((v, i) => mix(v, look.tint[i], k));
   }
 
@@ -812,7 +817,6 @@
       gl.uniform3fv(u.uMouse, cam.mouse); gl.uniform3fv(u.uTint, S.tint);
       gl.uniform1f(u.uM, morph); gl.uniform1f(u.uOn, S.on); gl.uniform1f(u.uRot, still ? 0.3 : Math.sin(T * 0.32) * 0.5);
       gl.uniform1f(u.uPx, H * (W < H ? 0.036 : 0.034)); gl.uniform1f(u.uGain, (small ? 1.7 : 0.92) * S.gain * S.hush);
-      gl.uniform4f(u.uPick, ...S.at, S.pick);
       gl.bindVertexArray(VAO.point);
       gl.disable(gl.DEPTH_TEST); gl.uniform1f(u.uFlip, 1); gl.drawArrays(gl.POINTS, 0, N / 3 | 0); // a third is enough for a reflection
       gl.enable(gl.DEPTH_TEST); gl.uniform1f(u.uFlip, 0); gl.drawArrays(gl.POINTS, 0, N);

@@ -4,14 +4,18 @@
 
 **[Open the site](https://soum-code.github.io/)**
 
-I build LLM agent systems, then check where they fail. Every project on the site is a small experiment you can run, and the 3D shape behind it shows the result. Red marks what failed or was flagged.
+I build LLM agent systems, then check where they fail. Each of the six main projects on the site is a small experiment you can run, and the 3D shape behind it shows the result. Red marks what failed or was flagged.
 
 | Shape | What you can do | Where the data comes from |
 |---|---|---|
-| Chain of steps | Find the step where an agent went wrong | A synthetic test run from [AgentTrace](https://github.com/Soum-Code/agenttrace) |
+| 42 coins | Kill an agent right after an action and see what happens twice | The scripted runs in [Killpoint](https://github.com/Soum-Code/killpoint/blob/main/docs/results.md#result-1-scripted-decisions) |
+| Three columns | Shrink what a caller may see and watch search results go missing | The recall table in [RBAC-RAG](https://github.com/Soum-Code/RBAC-RAG#results) |
+| A file | Crash a tool at three moments and see what the retry does | Recorded crashes from [Halfway](https://github.com/Soum-Code/halfway) |
+| A line between two rails | Change how a model is served and see PASS, FAIL or UNDECIDED | Recorded SQuAD runs from [UpgradeGate](https://github.com/Soum-Code/upgradegate/blob/main/results/benchmark.md), with the line computed by its own gate |
 | 17 signals | Switch on one more signal and watch the false alarms | The ablation in [AgentPulse](https://github.com/Soum-Code/agentpulse) |
 | Leaning tower | Pick a checker and see which false steps it catches | The verifier comparison in [CAR](https://github.com/Soum-Code/CAR) |
-| A file | Crash a tool at three moments and see what the retry does | Recorded crashes from [Halfway](https://github.com/Soum-Code/halfway) |
+
+Smaller projects, including the team project AgentTrace, are listed under More.
 
 The wheel on the first and last screen is after the ones at Konark. It starts with one broken spoke and ends whole.
 

@@ -94,20 +94,7 @@ dd{color:#cbd4e2;max-width:38rem}
 .play strong{color:var(--text);font-weight:600}
 code{font:.95em Consolas,"Roboto Mono",Menlo,monospace;color:var(--text);background:#161d2a;padding:1px 6px;border-radius:3px}
 .note{font-size:.9rem;color:var(--soft)!important}
-.run,.sums{margin:0;padding:0;list-style:none;counter-reset:n}
-.run li{border-top:1px solid var(--line);counter-increment:n}
-.run li:last-child{border-bottom:1px solid var(--line)}
-#find{width:min(47rem,52vw);padding:26px 26px 28px}
-.run button{display:flex;flex-wrap:wrap;gap:0 12px;position:relative;width:100%;padding:7px 8px 7px 34px;background:none;border:0;color:inherit;font:inherit;font-size:.98rem;line-height:1.38;text-align:left;cursor:pointer;transition:background .15s}
-.run button::before{content:counter(n);position:absolute;left:10px;color:var(--soft)}
-html:not(.gl) .run button:hover:enabled{background:rgba(232,237,245,.1)}
-.run button{border-radius:12px}
-.run button:disabled{cursor:default}
-.run .tool{color:var(--soft)}
-.run b{font-weight:600;color:var(--text)}
-.run q{quotes:"“" "”"}
-.run .ok button{opacity:.5}
-.run .bad button{opacity:1;background:rgba(255,106,85,.22);box-shadow:inset 0 0 0 1px rgba(255,130,110,.5)}
+.sums{margin:0;padding:0;list-style:none;counter-reset:n}
 .sums li{counter-increment:n;padding:5px 12px;border-left:1px solid var(--line)}
 .sums li::before{content:counter(n);color:var(--soft);display:inline-block;width:1.6rem}
 .sums .bad{box-shadow:inset 3px 0 var(--fault)}
@@ -149,6 +136,7 @@ figcaption b{font-size:1.2rem;font-weight:600}
 .units .p,.key .p{background:repeating-linear-gradient(135deg,var(--fault) 0 3px,#7c2a20 3px 6px)}
 .key{list-style:none;margin:0;padding:0;display:grid;gap:4px;color:#cbd4e2;font-size:.98rem}
 .key li{display:flex;gap:10px}
+.key b{flex:none;width:4rem;color:var(--text);font-weight:600}
 .key i{flex:none;width:13px;height:13px;border-radius:2px;margin-top:.42em;background:#3a475c}
 button.btn{color:var(--text);font:inherit;font-weight:500;cursor:pointer}
 #menu,.phone{display:none!important}
@@ -167,7 +155,7 @@ button.btn{color:var(--text);font:inherit;font-weight:500;cursor:pointer}
   @keyframes drip{from{opacity:0;transform:translateY(-10px)}}
   #menu:not([hidden]),.phone{display:inline-block!important}
   .top a.btn{display:none}
-  .play,#find{margin:43svh 0 0;width:auto;padding:22px 20px 24px;border-radius:24px}
+  .play{margin:43svh 0 0;width:auto;padding:22px 20px 24px;border-radius:24px}
   .project .stage,.case{--side:12px}
   .sum,.panels{padding:24px 20px;border-radius:24px}
   .project .stage{padding-top:0}
@@ -176,9 +164,6 @@ button.btn{color:var(--text);font:inherit;font-weight:500;cursor:pointer}
   .chart thead tr{grid-template-columns:1fr auto auto}
   .chart thead th:nth-child(2){display:none}
   .chart thead th{white-space:normal}
-  .run button[data-note]::after{content:attr(data-note);flex-basis:100%;font-weight:600}
-  .run .ok button{opacity:1}
-  .run .ok button>*{opacity:.5}
   .chart td.dots{width:auto;height:30px;padding:0}
   .stage{align-items:flex-end}
   .copy{max-width:none;gap:18px}

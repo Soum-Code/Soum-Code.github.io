@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>P. Somnath Reddy (Soum) | LLM agent reliability</title>
-<meta name="description" content="Portfolio of P. Somnath Reddy (Soum): four projects on where LLM agents fail, each with something you can try. M.Tech in AI &amp; Data Science, C#/.NET developer at Saviom.">
+<meta name="description" content="Portfolio of P. Somnath Reddy (Soum): six projects on where LLM systems fail, each with something you can try. M.Tech in AI &amp; Data Science, C#/.NET developer at Saviom.">
 <meta name="theme-color" content="#05070c">
 <meta property="og:title" content="P. Somnath Reddy (Soum)">
 <meta property="og:description" content="I build LLM agent systems, then check where they fail.">
@@ -40,10 +40,13 @@
   <a class="name" href="#home">P. Somnath Reddy</a>
   <nav aria-label="Sections" id="sections">
     <a href="#home">Home</a>
-    <a href="#agenttrace">AgentTrace</a>
+    <a href="#killpoint">Killpoint</a>
+    <a href="#rbac-rag">RBAC-RAG</a>
+    <a href="#halfway">Halfway</a>
+    <a href="#upgradegate">UpgradeGate</a>
     <a href="#agentpulse">AgentPulse</a>
     <a href="#car">CAR</a>
-    <a href="#halfway">Halfway</a>
+    <a href="#more">More</a>
     <a href="#about">About</a>
     <a href="#contact" class="phone">Contact</a>
   </nav>
@@ -59,64 +62,207 @@
     <div class="copy">
       <h1>I build LLM agent systems, then check <em>where they fail.</em></h1>
       <p>I’m Soum. I’ve worked on a live C# and .NET product at Saviom for over three years, and I’m doing an M.Tech in AI and Data Science at KIIT with LTIMindtree. I’m looking for AI and LLM engineering roles. Every project below has something you can try.</p>
-      <p class="row"><a class="btn solid" href="#agenttrace">Find a failure</a><a class="btn" href="Somnath-Reddy-CV.pdf" download>Download CV</a></p>
+      <p class="row"><a class="btn solid" href="#killpoint">Crash an agent</a><a class="btn" href="Somnath-Reddy-CV.pdf" download>Download CV</a></p>
     </div>
   </section>
 
-  <section id="agenttrace" class="project">
-    <div class="stage" data-shape="trace">
-      <div class="play" id="find">
-        <h2 data-scramble>AgentTrace</h2>
-        <p>An agent was asked which country had the larger GDP in 2022, Australia or Spain, and how far apart their populations are. <strong>One step went wrong. Which one?</strong></p>
-        <ol class="run">
-          <li><button type="button"><span class="tool">Search: Australia’s GDP in 2022 → <b>$1.69 trillion</b></span><q>I need this to compare it with Spain.</q></button></li>
-          <li><button type="button"><span class="tool">Search: Spain’s GDP in 2022 → <b>$1.43 trillion</b></span><q>Now I can compare the two.</q></button></li>
-          <li><button type="button"><span class="tool">Compare the two → <b>Australia’s is higher</b></span><q>Australia had a higher GDP.</q></button></li>
-          <li><button type="button"><span class="tool">Search: Australia’s population → <b>about 26 million</b></span><q>I need both populations.</q></button></li>
-          <li><button type="button"><span class="tool">Search: Spain’s population → <b>about 47.5 million</b></span><q>Now I need the difference.</q></button></li>
-          <li><button type="button"><span class="tool">Calculator: 47.5 million − 26 million → <b>21.5 million</b></span><q>The difference is 31.5 million.</q></button></li>
-          <li><button type="button"><span class="tool">Answer: Summarize the findings → <b>Australia’s GDP is larger</b></span><q>The difference is 31.5 million.</q></button></li>
-        </ol>
+  <section id="killpoint" class="project">
+    <div class="stage" data-shape="coins">
+      <div class="play">
+        <h2 data-scramble>Killpoint</h2>
+        <p>An AI agent sends a payment, then crashes before it writes that down. It restarts. <strong>Does the customer pay twice?</strong> The coins are 42 actions, such as refunds, alerts and status changes. The agent was killed right after each one.</p>
+        <fieldset data-play class="line">
+          <legend>How is the agent protected?</legend>
+          <label><input type="radio" name="guard" value="coins.a">It isn’t</label>
+          <label><input type="radio" name="guard" value="coins.b">It sends a key, so a tool can spot a repeat</label>
+          <label><input type="radio" name="guard" value="coins.c">It saves each decision first, then checks</label>
+        </fieldset>
         <div class="verdict" aria-live="polite">
-          <p id="hint" hidden></p>
-          <p id="answer"><strong>It went wrong at step 6.</strong> The calculator said 21.5 million, and the agent wrote 31.5 million. Our detector caught step 6 in its benchmark run, but it also flagged 3 of the 6 good steps.</p>
+          <p data-result="coins">Pick one. The page shows the 42 actions after the restart.</p>
+          <p data-result="coins.a"><strong>All 42 happened twice.</strong> 21 of the repeats do harm, such as a second refund. The other 21 only set the same value again.</p>
+          <p data-result="coins.b"><strong>35 of 42 still happened twice,</strong> 17 of them harmfully. Only 7 of the calls go to a tool that honours the key. The rest ignore it.</p>
+          <p data-result="coins.c"><strong>None happened twice.</strong> 27 came out right. The other 15 stopped to ask a person, because those tools can’t show whether the action happened.</p>
         </div>
-        <p class="row"><button class="btn" id="reveal" type="button" hidden>Show the answer</button><a class="btn" href="#agenttrace-case">Read the case</a></p>
-        <p class="note">Run traj_098 from our 200 synthetic test runs, shortened.</p>
+        <p class="row"><a class="btn" href="#killpoint-case">Read the case</a></p>
+        <p class="note">Red coins are harmful repeats. From <a href="https://github.com/Soum-Code/killpoint/blob/main/docs/results.md#result-1-scripted-decisions" target="_blank" rel="noopener">scripted runs</a> on simulated tools.</p>
       </div>
     </div>
-    <div class="case" id="agenttrace-case" data-shape="trace" data-dim>
+    <div class="case" id="killpoint-case" data-shape="coins" data-dim>
       <div class="sum">
-        <h3>One simple check beat all four combined.</h3>
-        <p>An M.Tech research project with a 3-member team (KIIT × LTIMindtree, 2025 to present). I lead the research and the architecture.</p>
+        <h3>Saving the agent’s state is not enough.</h3>
+        <p>A crash tester for AI agents in any language. It kills the agent’s process around every tool call, restarts it, and compares what it did with what it should have done.</p>
         <dl>
-          <dt>Models</dt><dd>MiniLM, DeBERTa-NLI, Llama 3.1 8B (QLoRA), Nemotron 340B</dd>
-          <dt>Shipped with</dt><dd>FastAPI, Streamlit, Docker, Hugging Face Spaces</dd>
+          <dt>Tested with</dt><dd>LangGraph, OpenAI Agents SDK, Pydantic AI with DBOS</dd>
+          <dt>Size</dt><dd>1,680 kills in scripted runs and 5,317 with three live models</dd>
         </dl>
-        <a class="btn solid" href="https://github.com/Soum-Code/agenttrace" target="_blank" rel="noopener">Code on GitHub</a>
+        <a class="btn solid" href="https://github.com/Soum-Code/killpoint" target="_blank" rel="noopener">Code on GitHub</a>
+      </div>
+      <div class="panels">
+        <div class="pair"><p><b>0</b> harmful repeats in 42 kills with the fix. 27 came out right and 15 stopped for a person</p><p><b>21</b> harmful repeats in 42 kills without it, the same in all three frameworks</p></div>
+        <h4>The problem</h4>
+        <p>Agent frameworks can save their state and resume after a crash. But if the crash comes after an action and before the save, the agent does the action again.</p>
+        <h4>What I built</h4>
+        <p>A command that runs any agent you can start from a terminal, and fails the build if an action was repeated or lost. It also comes with the fix as code: save the decision before acting, then use a key or look at the tool’s records.</p>
+        <h4>What I found</h4>
+        <p>The right fix depends on the tool. Making the key from the call’s content fails too, because a restarted model rewords its text: at temperature 0.7, 20 of 28 harmful free-text calls were sent twice.</p>
+        <h4>What it doesn’t show</h4>
+        <p>That the frameworks have bugs. Their documentation warns about this. The tools are simulated, the tasks are one or two calls long, and the framework figures above use a stand-in model with fixed answers.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="rbac-rag" class="project">
+    <div class="stage" data-shape="jars">
+      <div class="play">
+        <h2 data-scramble>RBAC-RAG</h2>
+        <p>One database holds 100,000 pieces of text from many customers. A search should return the ten best pieces that the caller is allowed to see. <strong>Shrink what they may see</strong>, and watch how many of the ten come back.</p>
+        <fieldset data-play>
+          <legend>The caller may see</legend>
+          <label><input type="radio" name="seen" value="jars" checked>50,000</label>
+          <label><input type="radio" name="seen" value="jars.b">1,000</label>
+          <label><input type="radio" name="seen" value="jars.c">100</label>
+          <label><input type="radio" name="seen" value="jars.d">19</label>
+        </fieldset>
+        <ul class="key">
+          <li><b>Left</b>pgvector’s index, iterative scan off</li>
+          <li><b>Middle</b>the same index with it on, today’s default</li>
+          <li><b>Right</b>my API</li>
+        </ul>
+        <div class="verdict" aria-live="polite">
+          <p data-result="jars"><strong>98.7%, 98.7% and 99.2% come back.</strong> With this much to see, all three work.</p>
+          <p data-result="jars.b"><strong>9.1%, 90.5% and 100% come back.</strong> Nothing raises an error, so nobody would notice.</p>
+          <p data-result="jars.c"><strong>1.0%, 74.6% and 100% come back.</strong> The default now loses a quarter of the right results.</p>
+          <p data-result="jars.d"><strong>0.1%, 32.7% and 100% come back.</strong> The default now loses two thirds of the right results.</p>
+        </div>
+        <p class="row"><a class="btn" href="#rbac-rag-case">Read the case</a></p>
+        <p class="note">Averages over 200 queries, from the <a href="https://github.com/Soum-Code/RBAC-RAG#results" target="_blank" rel="noopener">results table</a>. Red is what went missing.</p>
+      </div>
+    </div>
+    <div class="case" id="rbac-rag-case" data-shape="jars" data-dim>
+      <div class="sum">
+        <h3>A safe search can still lose the right answers.</h3>
+        <p>A retrieval API for RAG with many customers in one database. PostgreSQL itself enforces who may see what, and I measured what that costs in quality and speed.</p>
+        <dl>
+          <dt>Built with</dt><dd>Python, FastAPI, PostgreSQL 16, pgvector, Docker</dd>
+          <dt>Security test</dt><dd>100 attacks, 0 unauthorized chunks returned</dd>
+        </dl>
+        <a class="btn solid" href="https://github.com/Soum-Code/RBAC-RAG" target="_blank" rel="noopener">Code on GitHub</a>
       </div>
       <div class="panels">
         <figure>
-          <figcaption><b>The tool-claim check alone finds the most bad steps</b></figcaption>
+          <figcaption><b>The less a caller may see, the more the default index misses</b></figcaption>
           <table class="chart">
-            <thead><tr><th scope="col">On 200 synthetic runs</th><th scope="col"><span class="sr">Plot from 0 to 1</span></th><th scope="col"><i class="re"></i>Recall</th><th scope="col"><i class="pr"></i>Precision</th></tr></thead>
+            <thead><tr><th scope="col">Chunks the caller may see</th><th scope="col"><span class="sr">Plot from 0 to 1</span></th><th scope="col"><i class="re"></i>My API</th><th scope="col"><i class="pr"></i>Default</th></tr></thead>
             <tbody>
-            <tr><th scope="row">Tool-claim check alone</th><td class="dots" style="--r:0.8975;--p:0.3654"><i class="re"></i><i class="pr"></i></td><td>0.90</td><td>0.37</td></tr>
-            <tr><th scope="row">Semantic check alone</th><td class="dots" style="--r:0.5150;--p:0.2975"><i class="re"></i><i class="pr"></i></td><td>0.52</td><td>0.30</td></tr>
-            <tr><th scope="row">NLI check alone</th><td class="dots" style="--r:0.1925;--p:0.1742"><i class="re"></i><i class="pr"></i></td><td>0.19</td><td>0.17</td></tr>
-            <tr><th scope="row">All four first-layer checks</th><td class="dots" style="--r:0.6750;--p:0.2859"><i class="re"></i><i class="pr"></i></td><td>0.68</td><td>0.29</td></tr>
+            <tr><th scope="row">10,000</th><td class="dots" style="--r:0.997;--p:0.958"><i class="re"></i><i class="pr"></i></td><td>0.997</td><td>0.958</td></tr>
+            <tr><th scope="row">2,489</th><td class="dots" style="--r:1.000;--p:0.913"><i class="re"></i><i class="pr"></i></td><td>1.000</td><td>0.913</td></tr>
+            <tr><th scope="row">1,000</th><td class="dots" style="--r:1.000;--p:0.905"><i class="re"></i><i class="pr"></i></td><td>1.000</td><td>0.905</td></tr>
+            <tr><th scope="row">100</th><td class="dots" style="--r:1.000;--p:0.746"><i class="re"></i><i class="pr"></i></td><td>1.000</td><td>0.746</td></tr>
+            <tr><th scope="row">19</th><td class="dots" style="--r:1.000;--p:0.327"><i class="re"></i><i class="pr"></i></td><td>1.000</td><td>0.327</td></tr>
             </tbody>
           </table>
-          <p class="note">Recall: the share of bad steps it finds. Precision: the share of its flags that are right.</p>
+          <p class="note">Recall@10: the share of the correct top ten that comes back. Default: HNSW with iterative scan on.</p>
         </figure>
         <h4>The problem</h4>
-        <p>A hallucination can show up at any step of an agent’s run, so every step needs its own check.</p>
-        <h4>What we built</h4>
-        <p>Three layers. Fast MiniLM and DeBERTa-NLI checks run first. Then a Llama 3.1 8B classifier, fine-tuned with 4-bit QLoRA on Kaggle GPUs. A Nemotron 340B judge runs only when confidence drops below 0.70.</p>
-        <h4>What we found</h4>
-        <p>An ablation on 200 synthetic trajectories put the simple check ahead of the full first layer. That moved the project’s focus to precision and fewer false alarms. It ships as a Docker service with 3 REST endpoints and a live step-by-step UI.</p>
+        <p>Companies that keep all their customers’ documents in one vector table need two things. Nobody may see a document they shouldn’t, and everybody must still find the ones they may.</p>
+        <h4>What I built</h4>
+        <p>Each customer gets their own partition. The API counts what the caller may see, and compares every chunk when there are 5,000 or fewer. The access rule is applied twice, in the query and by row-level security, and the tests remove each one to show that the other holds.</p>
+        <h4>What I found</h4>
+        <p>It adds at most 8.3 ms to an unfiltered search at p95. The first version missed my 10 ms target by a wide margin, at 32.0 ms, so I kept the target and changed the design.</p>
         <h4>What it doesn’t show</h4>
-        <p>Whether the bigger models help. The Llama and Nemotron layers were not active in this test, so it measures only the first layer. False alarms are still the main problem: flagging every single step would already score 0.27 precision.</p>
+        <p>That no leak exists: 100 attacks only cover known weak points. The design was tuned on the same 200 queries, the customers and roles are synthetic, and nothing was measured between 2,489 and 5,000 chunks.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="halfway" class="project">
+    <div class="stage" data-shape="sheet">
+      <div class="play">
+        <h2 data-scramble>Halfway</h2>
+        <p>A file contains the word <code>one</code>. An agent asks a tool to add a line, <code>x</code>. <strong>Crash the tool while it works</strong>, and the agent will simply try again.</p>
+        <fieldset data-play class="line">
+          <legend>When do you crash it?</legend>
+          <label><input type="radio" name="kill" value="sheet.a">Before it opens the file</label>
+          <label><input type="radio" name="kill" value="sheet.b">Before it writes the text</label>
+          <label><input type="radio" name="kill" value="sheet.c">Before it replies</label>
+        </fieldset>
+        <div class="verdict" aria-live="polite">
+          <p data-result="sheet">Pick a moment. The page shows the file after the crash and the retry.</p>
+          <p data-result="sheet.a"><strong>Safe.</strong> Nothing had changed yet, so the retry does the whole job.</p>
+          <p data-result="sheet.b"><strong>Your text is gone.</strong> Opening the file had already emptied it. The retry adds <code>x</code>, and the agent is told it worked.</p>
+          <p data-result="sheet.c"><strong>Done twice.</strong> The first try had already saved, but the agent never heard back. Now <code>x</code> is there two times.</p>
+        </div>
+        <p class="row"><a class="btn" href="#halfway-case">Read the case</a></p>
+        <p class="note">Recorded results for the insert tool of filesystem-mcp 2.0.0.</p>
+      </div>
+    </div>
+    <div class="case" id="halfway-case" data-shape="sheet" data-dim>
+      <div class="sum">
+        <h3>The agent says it worked. The data says otherwise.</h3>
+        <p>A crash tester for MCP servers, the tools that AI agents call. It kills a server at each step that changes a file, repeats the call, and compares the data with a clean run.</p>
+        <dl>
+          <dt>Built with</dt><dd>Python, Docker, strace</dd>
+          <dt>Tested on</dt><dd>68 tools from 30 servers, at 929 crash points</dd>
+        </dl>
+        <p class="row"><a class="btn solid" href="https://github.com/Soum-Code/halfway" target="_blank" rel="noopener">Code on GitHub</a><a class="btn" href="https://github.com/domdomegg/filesystem-mcp/pull/55" target="_blank" rel="noopener">A fix I sent</a></p>
+      </div>
+      <div class="panels">
+        <figure>
+          <figcaption><b>16 of 68 tools failed the crash test</b></figcaption>
+          <div class="units" role="img" aria-label="68 tools. 5 promised a retry was safe and broke that promise. 11 made no promise and lost data or got stuck. The other 52 did not count as failures."><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <ul class="key"><li><i class="p"></i>5 promised that a retry is safe, and it wasn’t</li><li><i class="f"></i>11 made no promise, and lost data or got stuck</li><li><i></i>52 others, 3 of them still unclear</li></ul>
+        </figure>
+        <h4>The problem</h4>
+        <p>When a tool call fails, an agent often just repeats it. A tool can declare that this is safe. Halfway checks if that is true.</p>
+        <h4>What I found</h4>
+        <p>Five tools broke that promise. Eleven more made no promise, and lost data or got stuck. Together they come from 8 of the 30 servers. I reported bugs to six maintainers, one of them with a fix. The official MCP memory server kept its promise.</p>
+        <p>Later I cut the power instead. 14 tools on 7 servers lost the user’s records or notes on an XFS disk, after they had replied. On ext4 with default settings, all 14 files survived.</p>
+        <h4>What it doesn’t show</h4>
+        <p>The sample is small and npm only, so this isn’t a failure rate for all MCP servers. Halfway flagged 43 tools. I checked them by hand, and 16 were real failures.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="upgradegate" class="project">
+    <div class="stage" data-shape="gate">
+      <div class="play">
+        <h2 data-scramble>UpgradeGate</h2>
+        <p>You want to change how a small language model is served, and you can accept losing 5 points of accuracy. The old and new setups answer the same questions, one by one. <strong>Is the change safe to release?</strong></p>
+        <fieldset data-play>
+          <legend>What changes?</legend>
+          <label><input type="radio" name="change" value="gate" checked>8-bit weights</label>
+          <label><input type="radio" name="change" value="gate.b">4-bit weights</label>
+          <label><input type="radio" name="change" value="gate.c">No chat template</label>
+        </fieldset>
+        <div class="verdict" aria-live="polite">
+          <p data-result="gate"><strong>PASS after 92 of 1,500 questions.</strong> The evidence was already strong enough to stop.</p>
+          <p data-result="gate.b"><strong>UNDECIDED after all 1,500.</strong> It lost 4.3 points. That is under the limit, but too close to be sure, so it isn’t released.</p>
+          <p data-result="gate.c"><strong>FAIL after 827 of 1,500 questions.</strong> Over all of them, it lost 9.0 points.</p>
+        </div>
+        <p class="row"><a class="btn" href="#upgradegate-case">Read the case</a></p>
+        <p class="note">The line runs from the first question to the last. It climbs towards PASS and falls towards FAIL. Qwen2.5 1.5B on SQuAD, from the <a href="https://github.com/Soum-Code/upgradegate/blob/main/results/benchmark.md" target="_blank" rel="noopener">recorded runs</a>.</p>
+      </div>
+    </div>
+    <div class="case" id="upgradegate-case" data-shape="gate" data-dim>
+      <div class="sum">
+        <h3>Not shown to be safe means not released.</h3>
+        <p>A release check for LLM serving changes. It compares graded answers from the old and new setup, says PASS, FAIL or UNDECIDED, and can block a release in CI.</p>
+        <dl>
+          <dt>Built with</dt><dd>Python, NumPy, SciPy, vLLM on Kaggle T4 GPUs</dd>
+          <dt>Tested on</dt><dd>29 comparisons with Qwen2.5 1.5B and 7B</dd>
+        </dl>
+        <a class="btn solid" href="https://github.com/Soum-Code/upgradegate" target="_blank" rel="noopener">Code on GitHub</a>
+      </div>
+      <div class="panels">
+        <div class="pair"><p><b>3 of 3</b> single-reply tasks passed with 4-bit weights on the 7B model</p><p><b>0 of 3</b> passed with 4-bit weights on the 1.5B model. All three were UNDECIDED</p></div>
+        <h4>The problem</h4>
+        <p>Smaller weights or a new engine make a model cheaper to run, and may quietly make it worse. Two test scores alone can’t tell a real loss from chance.</p>
+        <h4>What I built</h4>
+        <p>A command-line tool that can check after every answer and stop when the evidence is strong enough. If the questions are independent, a change that loses more than your limit passes at most about 5% of the time.</p>
+        <h4>What I found</h4>
+        <p>Moving from vLLM to Transformers cost the 1.5B model 4.6 points on maths. The engine wasn’t the cause. A repetition penalty in the model’s published settings was, and only Transformers applied it.</p>
+        <h4>What it doesn’t show</h4>
+        <p>How other models behave. This is one model family, one GPU type and four tasks. The statistical method isn’t new, and stopping early doesn’t always save time: three of six live runs took longer.</p>
       </div>
     </div>
   </section>
@@ -144,7 +290,7 @@
         <p>A Python SDK that hooks into LangGraph and the OpenAI and Anthropic clients, and scores each agent step for grounding risk. Live on Azure.</p>
         <dl>
           <dt>Built with</dt><dd>Python, FastAPI, React 19, Docker Compose, Azure</dd>
-          <dt>Tests</dt><dd>627 backend and 404 dashboard tests passing</dd>
+          <dt>Tests</dt><dd>628 backend and 404 dashboard tests passing</dd>
         </dl>
         <p class="row"><a class="btn solid" href="https://agentpulse.centralindia.cloudapp.azure.com" target="_blank" rel="noopener">Open the live demo</a><a class="btn" href="https://github.com/Soum-Code/agentpulse" target="_blank" rel="noopener">Code on GitHub</a></p>
       </div>
@@ -157,7 +303,7 @@
         <h4>What I found</h4>
         <p>With thresholds tuned on a dev split, it reached F1 0.96 on a 30-case test split. Five of those cases turned out to repeat dev cases, so I re-measured on 47 fully held-out ones: F1 0.93 to 0.95. A 7-configuration ablation on the 30 cases caught the drift signal hurting the verdict.</p>
         <h4>What it doesn’t show</h4>
-        <p>That watching for drift is useless. Drift is a change over time, and these test answers have no time order. The result only says that drift doesn’t belong in this verdict.</p>
+        <p>That watching for drift is useless. Drift is a change over time, and these test answers have no time order. The result only says that drift doesn’t belong in this verdict. Two other checks, for tool claims and for agents that disagree, did not work on real traces.</p>
       </div>
     </div>
   </section>
@@ -214,50 +360,20 @@
     </div>
   </section>
 
-  <section id="halfway" class="project">
-    <div class="stage" data-shape="sheet">
-      <div class="play">
-        <h2 data-scramble>Halfway</h2>
-        <p>A file contains the word <code>one</code>. An agent asks a tool to add a line, <code>x</code>. <strong>Crash the tool while it works</strong>, and the agent will simply try again.</p>
-        <fieldset data-play class="line">
-          <legend>When do you crash it?</legend>
-          <label><input type="radio" name="kill" value="sheet.a">Before it opens the file</label>
-          <label><input type="radio" name="kill" value="sheet.b">Before it writes the text</label>
-          <label><input type="radio" name="kill" value="sheet.c">Before it replies</label>
-        </fieldset>
-        <div class="verdict" aria-live="polite">
-          <p data-result="sheet">Pick a moment. The page shows the file after the crash and the retry.</p>
-          <p data-result="sheet.a"><strong>Safe.</strong> Nothing had changed yet, so the retry does the whole job.</p>
-          <p data-result="sheet.b"><strong>Your text is gone.</strong> Opening the file had already emptied it. The retry adds <code>x</code>, and the agent is told it worked.</p>
-          <p data-result="sheet.c"><strong>Done twice.</strong> The first try had already saved, but the agent never heard back. Now <code>x</code> is there two times.</p>
-        </div>
-        <p class="row"><a class="btn" href="#halfway-case">Read the case</a></p>
-        <p class="note">Recorded results for the insert tool of filesystem-mcp 2.0.0.</p>
-      </div>
+  <section id="more" class="case about" data-shape="whole" data-dim>
+    <div class="sum">
+      <h2>More projects, with what didn’t work.</h2>
+      <p>Smaller builds and earlier research. The code is on <a href="https://github.com/Soum-Code" target="_blank" rel="noopener">my GitHub</a>.</p>
     </div>
-    <div class="case" id="halfway-case" data-shape="sheet" data-dim>
-      <div class="sum">
-        <h3>The agent says it worked. The data says otherwise.</h3>
-        <p>A crash tester for MCP servers, the tools that AI agents call. It kills a server at each step that changes a file, repeats the call, and compares the data with a clean run.</p>
-        <dl>
-          <dt>Built with</dt><dd>Python, Docker, strace</dd>
-          <dt>Tested on</dt><dd>68 tools from 30 servers, at 929 crash points</dd>
-        </dl>
-        <p class="row"><a class="btn solid" href="https://github.com/Soum-Code/halfway" target="_blank" rel="noopener">Code on GitHub</a><a class="btn" href="https://github.com/domdomegg/filesystem-mcp/pull/55" target="_blank" rel="noopener">A fix I sent</a></p>
-      </div>
-      <div class="panels">
-        <figure>
-          <figcaption><b>16 of 68 tools failed the crash test</b></figcaption>
-          <div class="units" role="img" aria-label="68 tools. 5 promised a retry was safe and broke that promise. 11 made no promise and lost data or got stuck. The other 52 did not count as failures."><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <ul class="key"><li><i class="p"></i>5 promised that a retry is safe, and it wasn’t</li><li><i class="f"></i>11 made no promise, and lost data or got stuck</li><li><i></i>52 others, 3 of them still unclear</li></ul>
-        </figure>
-        <h4>The problem</h4>
-        <p>When a tool call fails, an agent often just repeats it. A tool can declare that this is safe. Halfway checks if that is true.</p>
-        <h4>What I found</h4>
-        <p>Five tools broke that promise. Eleven more made no promise, and lost data or got stuck. Together they come from 8 of the 30 servers. I reported bugs to six maintainers, one of them with a fix. The official MCP memory server kept its promise.</p>
-        <h4>What it doesn’t show</h4>
-        <p>The sample is small and npm only, so this isn’t a failure rate for all MCP servers. Halfway flagged 43 tools. I checked them by hand, and 16 were real failures.</p>
-      </div>
+    <div class="panels">
+      <dl>
+        <dt>PII-Shield Proxy</dt><dd>Swaps Aadhaar, PAN, UPI, phone numbers, emails and names for placeholders before a request reaches an LLM, then puts them back in the reply. Names still leak: 22 of 145 test prompts with names sent all or part of one. <a href="https://github.com/Soum-Code/pii-shield-proxy" target="_blank" rel="noopener">Code</a></dd>
+        <dt>DPO-Extract</dt><dd>Turns receipt text into strict JSON with a 1.5B model on a laptop CPU. Fine-tuning raised field F1 from 54.9 to 92.2 on 300 real receipts. DPO showed no clear gain over the same amount of extra fine-tuning. <a href="https://github.com/Soum-Code/dpo-extract" target="_blank" rel="noopener">Code</a></dd>
+        <dt>Conformal-Route</dt><dd>A small model answers when it is confident enough, and a larger one takes the rest. On MMLU it kept 29.2% of questions on the small model and lost 1.3 points. Its accuracy guarantee broke on questions unlike the ones it was calibrated on. <a href="https://github.com/Soum-Code/conformal-route" target="_blank" rel="noopener">Code</a></dd>
+        <dt id="agenttrace">AgentTrace</dt><dd>Finds the step where an agent’s run goes wrong. An M.Tech research project with a team of three, where I lead the research. On 200 synthetic runs, one simple check beat all four first-layer checks combined (recall 0.90 against 0.68), but most of its flags were false alarms (precision 0.37). <a href="https://github.com/Soum-Code/agenttrace" target="_blank" rel="noopener">Code</a></dd>
+        <dt>Semantic search</dt><dd>Finds Amazon reviews by meaning across 50,000 of them, with FAISS and a re-ranker. <a href="https://huggingface.co/spaces/Soum25/semantic-search-engine" target="_blank" rel="noopener">Live demo</a> · <a href="https://github.com/Soum-Code/semantic-search-engine" target="_blank" rel="noopener">Code</a></dd>
+        <dt>RLMs</dt><dd>What happens when an LLM keeps refining its own answer. GPT-2 got it wrong, drifted off the question, then repeated itself word for word. <a href="https://github.com/Soum-Code/RLMs" target="_blank" rel="noopener">Code</a></dd>
+      </dl>
     </div>
   </section>
 
@@ -276,11 +392,6 @@
       <p class="when">KIIT University with LTIMindtree, 2025 to 2027. CGPA 7.54 so far.</p>
       <h4>B.Tech, Information Technology</h4>
       <p class="when">BIET Barpada, Bhadrak, 2022 to 2025. CGPA 7.61.</p>
-      <h3>Smaller projects</h3>
-      <dl>
-        <dt>Semantic search</dt><dd>Finds Amazon reviews by meaning across 50,000 of them, with FAISS and a re-ranker. <a href="https://huggingface.co/spaces/Soum25/semantic-search-engine" target="_blank" rel="noopener">Live demo</a> · <a href="https://github.com/Soum-Code/semantic-search-engine" target="_blank" rel="noopener">Code</a></dd>
-        <dt>RLMs</dt><dd>What happens when an LLM keeps refining its own answer. GPT-2 got it wrong, drifted off the question, then repeated itself word for word. <a href="https://github.com/Soum-Code/RLMs" target="_blank" rel="noopener">Code</a></dd>
-      </dl>
       <h3>Skills</h3>
       <dl>
         <dt>Languages</dt><dd>Python, JavaScript (React), SQL, and C# and .NET at work</dd>
