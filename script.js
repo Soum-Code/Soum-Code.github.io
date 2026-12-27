@@ -122,7 +122,7 @@
   void main(){P=aP;N=aN;K=aK;gl_Position=uVP*vec4(aP,1.);gl_Position.xy+=uShift*gl_Position.w;}`,
   HEAD + NOISE + FOG + `
   in vec3 P;in vec3 N;flat in float K;out vec4 o;
-  uniform vec3 uEye,uGlow,uLamp[${LAMPS}];uniform float uSolid,uT;
+  uniform vec3 uEye,uGlow,uLamp[${LAMPS}];uniform float uSolid,uT,uWall;
   void main(){
     vec3 n=normalize(N),V=normalize(uEye-P);
     float dist=length(P-uEye);
@@ -145,10 +145,10 @@
     vec3 R=reflect(-V,rn);
     float fres=wet?mix(.06,1.,pow(1.-max(dot(V,rn),0.),4.)):0.;
     for(int i=0;i<${LAMPS};i++){
-      vec3 L=uLamp[i]-P;float d2=dot(L,L);if(d2>160.)continue;vec3 l=L/sqrt(d2);
+      vec3 L=uLamp[i]-P;float d2=dot(L,L);if(d2>160.)continue;vec3 l=L/sqrt(d2);float on=i>3?uWall:1.;
       float up=.35+.65*max(dot(l,vec3(0.,-1.,0.)),0.);          // uplights: walls above them catch most
-      c+=alb*vec3(1.,.47,.15)*(max(dot(n,l),0.)*up*(wet?.75:2.9)/(.25+d2*.62));
-      if(wet)c+=vec3(1.,.45,.14)*fres*pow(max(dot(R,l),0.),mix(70.,520.,puddle))*3.2/(1.+d2*.05);
+      c+=alb*on*vec3(1.,.47,.15)*(max(dot(n,l),0.)*up*(wet?.75:2.9)/(.25+d2*.62));
+      if(wet)c+=on*vec3(1.,.45,.14)*fres*pow(max(dot(R,l),0.),mix(70.,520.,puddle))*3.2/(1.+d2*.05);
     }
     vec3 G=vec3(0.,2.7,0.)-P;float g2=dot(G,G);vec3 g=G/sqrt(g2);
     c+=alb*uGlow*(max(dot(n,g)*.7+.3,0.)*2.1/(.8+g2*.5));
@@ -189,7 +189,7 @@
   const point = () => program(HEAD + `
   layout(location=0) in vec4 aFrom;layout(location=1) in vec4 aTo;layout(location=2) in vec3 aS;
   uniform mat4 uVP;uniform vec2 uShift;uniform vec3 uMouse,uTint;
-  uniform float uM,uT,uRot,uOn,uPx,uFlip,uGain;out vec4 C;
+  uniform float uM,uT,uRot,uOn,uPx,uFlip,uGain,uBeat;out vec4 C;
   void main(){
     float m=clamp(uM*1.6-aS.x*.6,0.,1.);m=m*m*(3.-2.*m);
     vec3 p=mix(aFrom.xyz,aTo.xyz,m);
@@ -203,6 +203,7 @@
     float on=clamp(uOn*1.7-aS.y*.7,0.,1.);on=1.-pow(1.-on,3.);
     vec3 far=vec3(cos(h.x)*4.*aS.z,-2.1+aS.y*.2,sin(h.x)*4.*aS.z);     // rise off the plinth
     if(amb<.5)p=mix(far,p,on);else p+=vec3(sin(uT*.13+h.x),sin(uT*.17+h.y)*.6,cos(uT*.11+h.z))*.5;
+    if(amb<.5)p*=1.+uBeat;
     float c=cos(uRot),s=sin(uRot);
     if(amb<.5)p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);
     p.y+=2.7;
@@ -211,7 +212,7 @@
     p.xy+=vec2(cos(turn),sin(turn))*k*(.03+.24*aS.y);p.z+=k*(aS.x-.35)*1.3;
     if(uFlip>.5)p.y=-p.y;
     gl_Position=uVP*vec4(p,1.);
-    float w=gl_Position.w,size=mix(.6,1.9,aS.z*aS.z*aS.z)*(1.+.5*f*(1.-amb));
+    float w=gl_Position.w,size=mix(.5,1.6,aS.z*aS.z*aS.z)*(1.+.5*f*(1.-amb));
     gl_PointSize=max(uPx*size*(uFlip>.5?2.6:1.)/w,1.);
     gl_Position.xy+=uShift*w;
     float tw=.72+.28*sin(uT*(1.+aS.y*2.5)+h.z*4.);
@@ -358,7 +359,7 @@
 
   /* ---------- particle shapes: xyz + "this is the part that failed" ---------- */
 
-  const N = small ? 14000 : 42000;
+  const N = small ? 16000 : 60000;
   const g = () => (rnd() + rnd() + rnd() - 1.5) / 1.5; // soft bell curve, -1..1
   const ball = (x, y, z, r, f = 0) => {
     const u = rnd() * 2 - 1, a = rnd() * TAU, s = Math.sqrt(1 - u * u), q = r * (rnd() < 0.8 ? 1 : Math.cbrt(rnd()));
@@ -412,79 +413,93 @@
     ]);
   };
 
-  // 42 actions, each killed right after it went through. States: before, then the repeats under each guard.
+  // Killpoint: a target. Its 42 discs are actions, each killed right after it went through. States: before, then the repeats under each guard.
   // By tool: 0-14 keep no record and take no key, 15-16 and 24-41 can be looked up, 17-23 honour a key. The first 21 do harm when repeated.
-  const coins = () => {
+  const scope = () => {
     const twice = [() => false, () => true, (i) => i < 17 || i > 23, () => false];
-    const coin = (extra) => () => {
-      const i = (rnd() * 42) | 0, a = rnd() * TAU, rim = rnd() < 0.45, r = 0.17 * (rim ? 1 : Math.sqrt(rnd()));
-      const x = ((i % 7) - 3) * 0.58, y = (2.5 - ((i / 7) | 0)) * 0.52, z = (rnd() < 0.5 ? -1 : 1) * 0.03;
+    const at = (i) => { const [n, k, r] = i < 6 ? [6, i, 0.44] : i < 20 ? [14, i - 6, 0.94] : [22, i - 20, 1.42], a = ((k + 0.5) / n) * TAU; return [Math.cos(a) * r, Math.sin(a) * r]; };
+    const disc = (extra) => () => {
+      const i = (rnd() * 42) | 0, a = rnd() * TAU, r = 0.14 * (rnd() < 0.5 ? 1 : Math.sqrt(rnd())), [x, y] = at(i), z = (rnd() < 0.5 ? -1 : 1) * 0.03;
       return twice.flatMap((again, s) => {
-        const two = extra && again(i), q = s === 3 && i < 15 ? 0.17 : r, d = two ? 0.14 : 0; // stopped for a person: an empty ring
-        return [x + Math.cos(a) * q + d, y + Math.sin(a) * q + d, z + d * 1.7, two && i < 21 ? 1 : 0];
+        const two = extra && again(i), q = s === 3 && i < 15 ? 0.14 : r, d = two ? 0.085 : 0; // stopped for a person: an empty ring
+        return [x + Math.cos(a) * q + d, y + Math.sin(a) * q + d, z + d * 2.4, two && i < 21 ? 1 : 0];
       });
     };
-    return make([[5, coin(false)], [4, coin(true)]], 4);
+    const all = (p) => twice.flatMap(() => [...p, 0]);
+    const hair = () => { const t = mix(1.5, 2.08, rnd()), b = g() * 0.018, k = (rnd() * 4) | 0, v = k % 2 ? -t : t; return all(k < 2 ? [v, b, g() * 0.02] : [b, v, g() * 0.02]); };
+    return make([[42, disc(false)], [34, disc(true)], [13, () => all(hoop(1.74, 0.035).slice(0, 3))], [4, () => all(hoop(1.18, 0.008).slice(0, 3))], [3, () => all(hoop(0.69, 0.008).slice(0, 3))], [7, hair]], 4);
   };
 
-  // Ten right results per column, for three ways to search. What a search misses lies red on the floor. States: the caller may see less and less.
-  const jars = () => {
+  // RBAC-RAG: a padlock. Its three columns are ten right results each, for three ways to search. What a search misses falls out, red.
+  // States: the caller may see less and less.
+  const lock = () => {
     const recall = [[0.987, 0.987, 0.992], [0.091, 0.905, 1], [0.01, 0.746, 1], [0.001, 0.327, 1]];
-    const disc = () => {
-      const k = (rnd() * 3) | 0, u = rnd(), a = rnd() * TAU, r = 0.44 * (rnd() < 0.55 ? 1 : Math.sqrt(rnd())), X = (k - 1) * 1.35;
-      const y = -1.4 + (Math.floor(u * 10) + 0.25 + rnd() * 0.5) * 0.29, far = 0.3 + rnd() * 0.55, low = -1.72 + rnd() * rnd() * 0.3;
-      return recall.flatMap((row) => (u < row[k] ? [X + Math.cos(a) * r, y, Math.sin(a) * r, 0] : [X + Math.cos(a) * far, low, Math.sin(a) * far + 0.25, 1]));
+    const all = (p) => recall.flatMap(() => [...p, 0]);
+    const X = 1.38, LOW = -1.5, TOP = 0.42, R = 0.24;
+    const bar = () => {
+      const k = (rnd() * 3) | 0, u = rnd(), face = rnd() < 0.6, x = (k - 1) * 0.82 + (rnd() * 2 - 1) * 0.31;
+      const y = LOW + 0.17 + (Math.floor(u * 10) + 0.3 + rnd() * 0.42) * 0.158, z = face ? 0.2 : (rnd() * 2 - 1) * 0.2;
+      return recall.flatMap((row) => (u < row[k] ? [x, y, z, 0] : [(k - 1) * 0.95 + g() * 0.75, -1.98 + rnd() * rnd() * 0.3, 0.35 + g() * 0.6, 1]));
     };
-    const frame = () => { // the empty column: two rims and four posts
-      const X = (((rnd() * 3) | 0) - 1) * 1.35, post = rnd() < 0.5, a = post ? (((rnd() * 4) | 0) + 0.5) / 4 * TAU : rnd() * TAU;
-      const p = [X + Math.cos(a) * 0.52, post ? mix(-1.45, 1.55, rnd()) : rnd() < 0.5 ? -1.45 : 1.55, Math.sin(a) * 0.52, 0];
-      return recall.flatMap(() => p);
+    const body = () => { // a box with rounded corners: outline at the front and back, and the wall between
+      const wide = 2 * (X - R), tall = TOP - LOW - 2 * R, arc = (TAU / 4) * R, t = rnd() * 2 * (wide + tall + 2 * arc), z = rnd() < 0.7 ? (rnd() < 0.5 ? -1 : 1) * 0.36 + g() * 0.015 : (rnd() * 2 - 1) * 0.36;
+      const half = wide + tall + 2 * arc, m = t % half, flip = t > half ? -1 : 1, cy = (TOP + LOW) / 2, hy = (TOP - LOW) / 2;
+      let x, y;
+      if (m < wide) [x, y] = [m - wide / 2, hy];
+      else if (m < wide + arc) { const a = TAU / 4 - (m - wide) / R; [x, y] = [X - R + Math.cos(a) * R, hy - R + Math.sin(a) * R]; }
+      else if (m < wide + arc + tall) [x, y] = [X, hy - R - (m - wide - arc)];
+      else { const a = -(m - wide - arc - tall) / R; [x, y] = [X - R + Math.cos(a) * R, R - hy + Math.sin(a) * R]; }
+      return all([x * flip + g() * 0.012, cy + y * flip + g() * 0.012, z]);
     };
-    return make([[80, disc], [20, frame]], 4);
+    const shackle = () => {
+      const leg = 0.42, t = rnd() * (2 * leg + Math.PI * 0.82), b = rnd() * TAU, q = 0.82 + Math.cos(b) * 0.13, z = Math.sin(b) * 0.13;
+      if (t < 2 * leg) return all([(t < leg ? -1 : 1) * q, TOP + (t % leg), z]);
+      const a = (t - 2 * leg) / 0.82;
+      return all([Math.cos(a) * q, TOP + leg + Math.sin(a) * q, z]);
+    };
+    return make([[52, bar], [26, body], [22, shackle]], 4);
   };
 
-  // UpgradeGate's evidence while answers arrive. Top rail: PASS, bottom rail: FAIL. Computed with its own gate from the recorded SQuAD runs:
-  // log(evidence) / log(40) of the stronger side, at even steps up to the question where it stopped (92, 1,500 and 827 of 1,500).
+  // UpgradeGate: a gate with two doors. States: PASS open, UNDECIDED stuck halfway, FAIL shut and red.
   const gate = () => {
-    const runs = [
-      [92, [0, .02, .14, .16, .17, .19, .21, .23, .26, .28, .3, .32, .47, .5, .52, .55, .57, .6, .63, .66, .69, .71, .74, .77, .8, .83, .86, .9, .93, .96, 1]],
-      [1500, [0, 0, 0, .11, 0, 0, .19, .13, .17, .1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
-      [827, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.1, -.06, -.42, -.42, -.53, -.57, -.62, -.63, -.6, -.6, -.65, -.84, -.71, -.85, -1]],
-    ];
-    const at = ([stop, y], t) => { const i = Math.min(29, (t * 30) | 0); return [-2 + 4 * (stop / 1500) * t, 1.2 * mix(y[i], y[i + 1], t * 30 - i)]; };
-    const red = (s, y) => (s === 2 ? clamp(-y * 1.5) : 0);
-    const line = () => {
-      const t = rnd(), z = (rnd() * 2 - 1) * 0.34, a = g() * 0.014, b = g() * 0.014;
-      return runs.flatMap((r, s) => { const [x, y] = at(r, t); return [x + a, y + b, z, red(s, y)]; });
+    const turn = [1.2, 0.62, 0], all = (p) => turn.flatMap(() => [...p, 0]), LOW = -1.95, TOP = 1.02;
+    const block = (x, y, w, t, d) => () => { // edges and a light skin
+      const p = [rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1], edge = rnd() < 0.6, by = edge ? [w, t, d] : [t * d, w * d, w * t];
+      let ax = 0, q = rnd() * (by[0] + by[1] + by[2]); while (ax < 2 && (q -= by[ax]) > 0) ax++; // longer edges and larger faces get more grains
+      for (let k = 0; k < 3; k++) if (edge ? k !== ax : k === ax) p[k] = p[k] < 0 ? -1 : 1;
+      return all([x + p[0] * w, y + p[1] * t, p[2] * d]);
     };
-    const end = () => { const p = ball(0, 0, 0, 0.15); return runs.flatMap((r, s) => { const [x, y] = at(r, 1); return [x + p[0], y + p[1], p[2], red(s, y)]; }); };
-    const rail = () => {
-      const side = rnd() < 0.5 ? 1 : -1, tie = rnd() < 0.35, x = tie ? -2 + ((rnd() * 16) | 0) * (4 / 15) : (rnd() * 2 - 1) * 2;
-      const p = [x + g() * 0.01, side * 1.2 + g() * 0.012, tie ? (rnd() * 2 - 1) * 0.42 : (rnd() < 0.5 ? -1 : 1) * 0.42];
-      return runs.flatMap((_, s) => [...p, s === 2 && side < 0 ? 0.8 : 0]);
+    const door = () => {
+      const side = rnd() < 0.5 ? -1 : 1, W = 1.16, kind = rnd();
+      let u = rnd() * W, y = mix(LOW + 0.06, TOP - 0.06, rnd());
+      if (kind < 0.62) u = (((rnd() * 6) | 0) / 5) * (W - 0.04) + 0.02 + g() * 0.018; // upright bars
+      else if (kind < 0.9) y = [LOW + 0.08, -0.45, TOP - 0.08][(rnd() * 3) | 0] + g() * 0.03;
+      else { const a = rnd() * TAU; u = W * 0.5 + Math.cos(a) * 0.3; y = -0.45 + Math.sin(a) * 0.3; }
+      const z = g() * 0.03;
+      return turn.flatMap((a, s) => [side * (1.18 - u * Math.cos(a) - z * Math.sin(a)), y, -u * Math.sin(a) + z, s === 2 ? 1 : 0]);
     };
-    return make([[42, line], [8, end], [50, rail]], 3);
+    return make([[13, block(-1.42, -0.46, 0.2, 1.49, 0.2)], [13, block(1.42, -0.46, 0.2, 1.49, 0.2)], [13, block(0, 1.17, 1.95, 0.13, 0.27)], [8, block(0, 1.43, 1.45, 0.1, 0.22)], [5, block(0, 1.63, 0.9, 0.08, 0.18)], [48, door]], 3);
   };
 
-  // 17 good answers as 17 signals. A red one is a false alarm: 1 of them, or 16 with the drift signal on.
+  // AgentPulse: a heart drawn by 17 good answers, one heartbeat line each. A red line is a false alarm: 1 of them, or 16 with the drift signal on.
   const pulse = () => {
-    const rows = 17, noisy = 11, quiet = 4;
-    const beat = (x, r) => {
-      const c = -0.95 + 0.3 * Math.sin(r * 0.75), k = (d, w) => Math.exp(-(((x - c - d) / w) ** 2));
-      const second = 1.5 + 0.2 * Math.sin(r * 0.6 + 1), h = 0.42 + 0.1 * Math.sin(r * 1.3);
-      return h * (k(0, 0.06) * 1.5 - k(0.13, 0.05) * 0.6 + k(0.42, 0.12) * 0.3) + h * 0.8 * (k(second, 0.06) * 1.3 - k(second + 0.13, 0.05) * 0.5);
+    const rows = 17, noisy = 11, quiet = 4, size = 1.5;
+    const inside = (x, y) => { const q = x * x + y * y - 1; return q * q * q - x * x * y * y * y <= 0; };
+    const bump = (x, c, w) => Math.exp(-(((x - c) / w) ** 2));
+    const row = (r) => () => {
+      const y = mix(-0.88, 1.06, r / (rows - 1)), c = 0.42 * Math.sin(r * 2.4) * (y < -0.3 ? 0.4 : 1);
+      let x; do x = rnd() < 0.3 ? c + g() * 0.16 : (rnd() * 2 - 1) * 1.16; while (!inside(x, y));
+      const beat = 0.21 * bump(x, c, 0.032) - 0.08 * bump(x, c + 0.07, 0.03) - 0.04 * bump(x, c - 0.06, 0.025) + 0.045 * bump(x, c + 0.24, 0.06);
+      const wild = 0.055 * Math.sin(x * 31 + r * 2) + 0.045 * Math.sin(x * 67 + r), a = g() * 0.006, z = g() * 0.03 + 0.3 * Math.sqrt(clamp(1 - x * x * 0.7 - y * y * 0.6));
+      const put = (bad) => [x * size, (y + (bad ? wild : beat) + a) * size - 0.12, z, bad ? 1 : 0];
+      return [...put(r === noisy), ...put(r !== quiet)];
     };
-    const row = (r, drop = 0) => () => {
-      const x = (rnd() * 2 - 1) * 2.05, z = (r / (rows - 1) - 0.5) * 2.7, edge = Math.sqrt(clamp(1.15 - (x / 2.05) ** 2));
-      const a = g() * 0.011, b = g() * 0.011, low = rnd() ** 2 * drop;
-      const put = (d) => [x, -0.35 + beat(x, r) * edge * (1 - d) + d * (0.95 + 0.4 * Math.sin(r * 2.4) + 0.14 * Math.sin(x * 21 + r) + 0.09 * Math.sin(x * 47)) - z * 0.62 + a - low, z + b, clamp(d * 2.2)];
-      const d = ease(clamp((x + 0.35 + 0.35 * Math.sin(r * 1.9)) / 1.7));
-      return [...put(r === noisy ? d : 0), ...put(r === quiet ? 0 : d)];
+    const rim = () => {
+      const a = rnd() * TAU; let q = 1.5; while (!inside(Math.cos(a) * q, Math.sin(a) * q)) q -= 0.004;
+      q += 0.05; const p = [Math.cos(a) * q * size + g() * 0.03, Math.sin(a) * q * size - 0.12 + g() * 0.03, g() * 0.09, 0];
+      return [...p, ...p];
     };
-    const parts = [];
-    for (let r = 0; r < rows; r++) parts.push([5, row(r)]);
-    parts.push([8, () => row((rnd() * rows) | 0, 0.3)()]); // thin curtains give the ribbons body
-    return make(parts, 2);
+    return make([...Array.from({ length: rows }, (_, r) => [4, row(r)]), [22, rim]], 2);
   };
 
   // Steps stacked on a false one. The red blocks above it are the ones each checker catches: 0, 0, 2 or 9 of 10.
@@ -507,7 +522,7 @@
     return make(parts, 4);
   };
 
-  // A file on a page. States: before, then after a crash and a retry at three different moments.
+  // Halfway: a file torn in half. States: before, then after a crash and a retry at three different moments.
   const sheet = () => {
     const X = 1.12, Y = 1.45, fold = 0.42, LEFT = -0.72;
     const word = (text) => {
@@ -526,27 +541,32 @@
       else [a, b] = [corners[i], corners[i + 1]];
       return [mix(a[0], b[0], t) + g() * 0.012, mix(a[1], b[1], t) + g() * 0.012, (rnd() < 0.5 ? -1 : 1) * 0.05 + g() * 0.01];
     };
-    const all = (p, f = 0) => [0, 1, 2, 3].flatMap(() => [...p, f]);
+    const gaps = [0.16, 0, 0.42, 0.42]; // a safe retry leaves the file whole
+    const seam = (x) => 0.36 + 0.07 * (Math.abs((((x + 9) * 3.2) % 2) - 1) * 2 - 1);
+    const tear = (p, s) => { const [x, y, z, f] = p, q = gaps[s]; return y > seam(x) ? [x - q * 0.35 - (y - 0.4) * q * 0.22, y + q * 0.55 + x * q * 0.22, z, f] : [x + q * 0.2, y - q * 0.3, z, f]; };
+    const all = (p, f = 0) => [0, 1, 2, 3].flatMap((s) => tear([...p, f], s));
+    const rip = () => { const x = (rnd() * 2 - 1) * X, up = rnd() < 0.5 ? 0.012 : -0.012, e = edge(); return gaps.flatMap((q, s) => tear(q ? [x, seam(x) + up, g() * 0.05, 0] : [...e, 0], s)); };
     const paper = () => { const x = (rnd() * 2 - 1) * X, y = (rnd() * 2 - 1) * Y; return x - (X - fold) + (y - (Y - fold)) > fold ? edge() : [x, y, g() * 0.05]; };
     return make([
       [26, () => all(edge())],
+      [9, rip],
       [12, () => all(paper())],
       [9, () => { const i = (rnd() * 4) | 0; return all([LEFT - 0.2 + g() * 0.02, 0.62 - i * 0.62 + g() * 0.02, 0.06]); }], // line marks
       [26, () => { const p = one(0), a = rnd() * TAU, r = 0.4 + rnd() * 1.5; // the old text, spilled when the file is emptied
-        return [...p, 0, ...p, 0, Math.cos(a) * r + 0.3, -1.75 + rnd() * rnd() * 1.1, Math.sin(a) * r * 0.7 + 0.5, 1, ...p, 0]; }],
-      [12, () => { const p = ex(1); return [...edge(), 0, ...p, 0, ...p, 0, ...p, 0]; }],
-      [12, () => { const p = ex(1); return [...edge(), 0, ...p, 0, ...p, 0, ...ex(2), 1]; }],
+        return [...tear([...p, 0], 0), ...p, 0, Math.cos(a) * r + 0.3, -1.75 + rnd() * rnd() * 1.1, Math.sin(a) * r * 0.7 + 0.5, 1, ...tear([...p, 0], 3)]; }],
+      [12, () => { const p = ex(1); return [...tear([...edge(), 0], 0), ...p, 0, ...tear([...p, 0], 2), ...tear([...p, 0], 3)]; }],
+      [12, () => { const p = ex(1); return [...tear([...edge(), 0], 0), ...p, 0, ...tear([...p, 0], 2), ...tear([...ex(2), 1], 3)]; }],
     ], 4);
   };
 
-  // On a phone the panel covers the lower half of a shape, so these three are smaller and higher there.
+  // On a phone the panel covers the lower half of a shape, so these are smaller and higher there.
   const lift = (build) => () => { const list = build(); if (small) list.forEach((d) => d.forEach((v, i) => { if (i % 4 < 3) d[i] = v * 0.7 + (i % 4 === 1 ? 0.55 : 0); })); return list; };
 
   // Shapes are built when first needed, or in quiet moments after the page has opened.
   const groups = [
-    [['broken'], () => [wheel(true)]], [['coins', 'coins.a', 'coins.b', 'coins.c'], lift(coins)], [['jars', 'jars.b', 'jars.c', 'jars.d'], lift(jars)],
-    [['gate', 'gate.b', 'gate.c'], lift(gate)], [['pulse', 'pulse.on'], pulse],
-    [['tower', 'tower.self', 'tower.other', 'tower.prm'], tower], [['sheet', 'sheet.a', 'sheet.b', 'sheet.c'], sheet], [['whole'], () => [wheel(false)]],
+    [['broken'], () => [wheel(true)]], [['scope', 'scope.a', 'scope.b', 'scope.c'], lift(scope)], [['lock', 'lock.b', 'lock.c', 'lock.d'], lift(lock)],
+    [['gate', 'gate.b', 'gate.c'], lift(gate)], [['pulse', 'pulse.on'], lift(pulse)],
+    [['tower', 'tower.self', 'tower.other', 'tower.prm'], tower], [['sheet', 'sheet.a', 'sheet.b', 'sheet.c'], lift(sheet)], [['whole'], () => [wheel(false)]],
   ];
   // A few grains stay behind as dust in the air (w = 2 marks them)
   const dust = Array.from({ length: Math.round(N * 0.014) }, () => [(rnd() - 0.5) * 15, rnd() * 6 - 2.4, 5 - rnd() * 13, 2]).flat();
@@ -717,14 +737,14 @@
   /* ---------- state ---------- */
 
   const looks = { // camera swing, brightness (dense shapes need less), how close the camera stands
-    broken: { yaw: -0.05, near: 0.8 }, coins: { yaw: 0.12 }, jars: { yaw: -0.1, gain: 0.9 }, gate: { yaw: 0.14 },
+    broken: { yaw: -0.05, near: 0.8 }, scope: { yaw: 0.12, gain: 0.8 }, lock: { yaw: -0.1, gain: 0.8 }, gate: { yaw: 0.14 },
     pulse: { yaw: -0.18 }, tower: { yaw: 0.2 }, sheet: { yaw: -0.08, gain: 0.8 }, whole: { yaw: 0.04, near: 0.8 },
   };
   const lookOf = (name) => looks[name.split('.')[0]];
-  const calm = ['whole', 'coins', 'coins.c', 'jars', 'gate', 'gate.b', 'sheet', 'sheet.a']; // nothing has failed here, so no red light
+  const calm = ['whole', 'scope', 'scope.c', 'lock', 'gate', 'gate.b', 'sheet', 'sheet.a']; // nothing has failed here, so no red light
   const SAND = [1.08, 0.88, 0.64];
-  const S = { near: 1, build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, bad: 1, gain: 1, hush: 1, burst: 0, glass: 0 };
-  const goal = { dim: 1, hush: 1, sx: 0, sy: 0, mx: 0, my: 0, push: 0 };
+  const S = { near: 1, wall: 1, build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, bad: 1, gain: 1, hush: 1, burst: 0, glass: 0 };
+  const goal = { wall: 1, dim: 1, hush: 1, sx: 0, sy: 0, mx: 0, my: 0, push: 0 };
   let entered = false, holding = false, auto = false, T = 0, last = 0, raf = 0;
 
   // Freeze the grains where they are now, then send them to the new shape.
@@ -749,6 +769,7 @@
     if (!current) return;
     const tall = innerWidth <= 900 || innerWidth < innerHeight;
     const text = 'dim' in current.dataset && !header.classList.contains('open'); // reading: the scene steps back, the grains most of all
+    goal.wall = current.closest('.project') ? 0.4 : 1; // beside a project the carved wall steps back
     goal.dim = text ? 0.42 : 1; goal.hush = text ? 0.5 : 1;
     goal.sx = tall ? 0 : current.classList.contains('home') ? 0.44 : text ? -0.1 : -0.28;
     goal.sy = tall ? (current.classList.contains('home') ? 0.46 : 0.34) : 0;
@@ -756,7 +777,7 @@
   }
   onMenu = place; // with the menu open there is no text to read, so the scene brightens
   function settle() {
-    S.build = S.solid = S.on = S.burst = S.glass = 1; S.dim = goal.dim; S.hush = goal.hush; S.sx = goal.sx; S.sy = goal.sy;
+    S.build = S.solid = S.on = S.burst = S.glass = 1; S.wall = goal.wall; S.dim = goal.dim; S.hush = goal.hush; S.sx = goal.sx; S.sy = goal.sy;
     const look = lookOf(shapeName);
     S.yaw = look.yaw; S.gain = look.gain || 1; S.near = look.near || 1; S.bad = calm.includes(shapeName) ? 0 : 1;
   }
@@ -779,7 +800,7 @@
     }
     morph = clamp(morph + dt / 1.7);
     const k = 1 - Math.exp(-dt * 3), fast = 1 - Math.exp(-dt * 7), look = lookOf(shapeName);
-    for (const n of ['dim', 'hush', 'sx', 'sy']) S[n] = mix(S[n], goal[n], k);
+    for (const n of ['wall', 'dim', 'hush', 'sx', 'sy']) S[n] = mix(S[n], goal[n], k);
     for (const n of ['mx', 'my', 'push']) S[n] = mix(S[n], goal[n], fast);
     S.yaw = mix(S.yaw, look.yaw, k * 0.6);
     S.gain = mix(S.gain, look.gain || 1, k);
@@ -832,7 +853,7 @@
     gl.enable(gl.DEPTH_TEST);
     if (S.solid > 0) {
       u = use(P.box);
-      gl.uniform3fv(u.uEye, cam.eye); gl.uniform3fv(u.uLamp, lampAt.flat());
+      gl.uniform3fv(u.uEye, cam.eye); gl.uniform3fv(u.uLamp, lampAt.flat()); gl.uniform1f(u.uWall, S.wall);
       gl.bindVertexArray(VAO.box); gl.drawArrays(gl.TRIANGLES, 0, tri.length / 7);
     }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
@@ -844,7 +865,7 @@
       gl.bindVertexArray(VAO.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       u = use(P.point);
       gl.uniform3fv(u.uMouse, cam.mouse); gl.uniform3fv(u.uTint, SAND);
-      gl.uniform1f(u.uM, morph); gl.uniform1f(u.uOn, S.on); gl.uniform1f(u.uRot, still ? 0.3 : Math.sin(T * 0.32) * 0.5);
+      gl.uniform1f(u.uM, morph); gl.uniform1f(u.uBeat, shapeName.startsWith('pulse') && !still ? 0.045 * morph * (Math.exp(-(((T * 1.1 % 1 - 0.15) * 14) ** 2)) + 0.6 * Math.exp(-(((T * 1.1 % 1 - 0.36) * 14) ** 2))) : 0); gl.uniform1f(u.uOn, S.on); gl.uniform1f(u.uRot, still ? 0.3 : Math.sin(T * 0.32) * 0.5);
       gl.uniform1f(u.uPx, H * (W < H ? 0.036 : 0.034)); gl.uniform1f(u.uGain, (small ? 1.7 : 0.92) * S.gain * S.hush);
       gl.bindVertexArray(VAO.point);
       gl.disable(gl.DEPTH_TEST); gl.uniform1f(u.uFlip, 1); gl.drawArrays(gl.POINTS, 0, N / 3 | 0); // a third is enough for a reflection

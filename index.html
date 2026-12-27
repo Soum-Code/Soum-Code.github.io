@@ -67,27 +67,27 @@
   </section>
 
   <section id="killpoint" class="project">
-    <div class="stage" data-shape="coins">
+    <div class="stage" data-shape="scope">
       <div class="play">
         <h2 data-scramble>Killpoint</h2>
-        <p>An AI agent sends a payment, then crashes before it writes that down. It restarts. <strong>Does the customer pay twice?</strong> The coins are 42 actions, such as refunds, alerts and status changes. The agent was killed right after each one.</p>
+        <p>An AI agent sends a payment, then crashes before it writes that down. It restarts. <strong>Does the customer pay twice?</strong> The 42 discs in the target are actions, such as refunds, alerts and status changes. The agent was killed right after each one.</p>
         <fieldset data-play class="line">
           <legend>How is the agent protected?</legend>
-          <label><input type="radio" name="guard" value="coins.a">It isn’t</label>
-          <label><input type="radio" name="guard" value="coins.b">It sends a key, so a tool can spot a repeat</label>
-          <label><input type="radio" name="guard" value="coins.c">It saves each decision first, then checks</label>
+          <label><input type="radio" name="guard" value="scope.a">It isn’t</label>
+          <label><input type="radio" name="guard" value="scope.b">It sends a key, so a tool can spot a repeat</label>
+          <label><input type="radio" name="guard" value="scope.c">It saves each decision first, then checks</label>
         </fieldset>
         <div class="verdict" aria-live="polite">
-          <p data-result="coins">Pick one. The page shows the 42 actions after the restart.</p>
-          <p data-result="coins.a"><strong>All 42 happened twice.</strong> 21 of the repeats do harm, such as a second refund. The other 21 only set the same value again.</p>
-          <p data-result="coins.b"><strong>35 of 42 still happened twice,</strong> 17 of them harmfully. Only 7 of the calls go to a tool that honours the key. The rest ignore it.</p>
-          <p data-result="coins.c"><strong>None happened twice.</strong> 27 came out right. The other 15 stopped to ask a person, because those tools can’t show whether the action happened.</p>
+          <p data-result="scope">Pick one. The page shows the 42 actions after the restart.</p>
+          <p data-result="scope.a"><strong>All 42 happened twice.</strong> 21 of the repeats do harm, such as a second refund. The other 21 only set the same value again.</p>
+          <p data-result="scope.b"><strong>35 of 42 still happened twice,</strong> 17 of them harmfully. Only 7 of the calls go to a tool that honours the key. The rest ignore it.</p>
+          <p data-result="scope.c"><strong>None happened twice.</strong> 27 came out right. The other 15 stopped to ask a person, because those tools can’t show whether the action happened.</p>
         </div>
         <p class="row"><a class="btn" href="#killpoint-case">Read the case</a></p>
-        <p class="note">Red coins are harmful repeats. From <a href="https://github.com/Soum-Code/killpoint/blob/main/docs/results.md#result-1-scripted-decisions" target="_blank" rel="noopener">scripted runs</a> on simulated tools.</p>
+        <p class="note">Red discs are harmful repeats. From <a href="https://github.com/Soum-Code/killpoint/blob/main/docs/results.md#result-1-scripted-decisions" target="_blank" rel="noopener">scripted runs</a> on simulated tools.</p>
       </div>
     </div>
-    <div class="case" id="killpoint-case" data-shape="coins" data-dim>
+    <div class="case" id="killpoint-case" data-shape="scope" data-dim>
       <div class="sum">
         <h3>Saving the agent’s state is not enough.</h3>
         <p>A crash tester for AI agents in any language. It kills the agent’s process around every tool call, restarts it, and compares what it did with what it should have done.</p>
@@ -112,16 +112,16 @@
   </section>
 
   <section id="rbac-rag" class="project">
-    <div class="stage" data-shape="jars">
+    <div class="stage" data-shape="lock">
       <div class="play">
         <h2 data-scramble>RBAC-RAG</h2>
         <p>One database holds 100,000 pieces of text from many customers. A search should return the ten best pieces that the caller is allowed to see. <strong>Shrink what they may see</strong>, and watch how many of the ten come back.</p>
         <fieldset data-play>
           <legend>The caller may see</legend>
-          <label><input type="radio" name="seen" value="jars" checked>50,000</label>
-          <label><input type="radio" name="seen" value="jars.b">1,000</label>
-          <label><input type="radio" name="seen" value="jars.c">100</label>
-          <label><input type="radio" name="seen" value="jars.d">19</label>
+          <label><input type="radio" name="seen" value="lock" checked>50,000</label>
+          <label><input type="radio" name="seen" value="lock.b">1,000</label>
+          <label><input type="radio" name="seen" value="lock.c">100</label>
+          <label><input type="radio" name="seen" value="lock.d">19</label>
         </fieldset>
         <ul class="key">
           <li><b>Left</b>pgvector’s index, iterative scan off</li>
@@ -129,16 +129,16 @@
           <li><b>Right</b>my API</li>
         </ul>
         <div class="verdict" aria-live="polite">
-          <p data-result="jars"><strong>98.7%, 98.7% and 99.2% come back.</strong> With this much to see, all three work.</p>
-          <p data-result="jars.b"><strong>9.1%, 90.5% and 100% come back.</strong> Nothing raises an error, so nobody would notice.</p>
-          <p data-result="jars.c"><strong>1.0%, 74.6% and 100% come back.</strong> The default now loses a quarter of the right results.</p>
-          <p data-result="jars.d"><strong>0.1%, 32.7% and 100% come back.</strong> The default now loses two thirds of the right results.</p>
+          <p data-result="lock"><strong>98.7%, 98.7% and 99.2% come back.</strong> With this much to see, all three work.</p>
+          <p data-result="lock.b"><strong>9.1%, 90.5% and 100% come back.</strong> Nothing raises an error, so nobody would notice.</p>
+          <p data-result="lock.c"><strong>1.0%, 74.6% and 100% come back.</strong> The default now loses a quarter of the right results.</p>
+          <p data-result="lock.d"><strong>0.1%, 32.7% and 100% come back.</strong> The default now loses two thirds of the right results.</p>
         </div>
         <p class="row"><a class="btn" href="#rbac-rag-case">Read the case</a></p>
-        <p class="note">Averages over 200 queries, from the <a href="https://github.com/Soum-Code/RBAC-RAG#results" target="_blank" rel="noopener">results table</a>. Red is what went missing.</p>
+        <p class="note">Averages over 200 queries, from the <a href="https://github.com/Soum-Code/RBAC-RAG#results" target="_blank" rel="noopener">results table</a>. Each column in the lock holds ten results. Red is what fell out.</p>
       </div>
     </div>
-    <div class="case" id="rbac-rag-case" data-shape="jars" data-dim>
+    <div class="case" id="rbac-rag-case" data-shape="lock" data-dim>
       <div class="sum">
         <h3>A safe search can still lose the right answers.</h3>
         <p>A retrieval API for RAG with many customers in one database. PostgreSQL itself enforces who may see what, and I measured what that costs in quality and speed.</p>
@@ -240,7 +240,7 @@
           <p data-result="gate.c"><strong>FAIL after 827 of 1,500 questions.</strong> Over all of them, it lost 9.0 points.</p>
         </div>
         <p class="row"><a class="btn" href="#upgradegate-case">Read the case</a></p>
-        <p class="note">The line runs from the first question to the last. It climbs towards PASS and falls towards FAIL. Qwen2.5 1.5B on SQuAD, from the <a href="https://github.com/Soum-Code/upgradegate/blob/main/results/benchmark.md" target="_blank" rel="noopener">recorded runs</a>.</p>
+        <p class="note">The gate opens for PASS, sticks halfway for UNDECIDED and shuts for FAIL. Qwen2.5 1.5B on SQuAD, from the <a href="https://github.com/Soum-Code/upgradegate/blob/main/results/benchmark.md" target="_blank" rel="noopener">recorded runs</a>.</p>
       </div>
     </div>
     <div class="case" id="upgradegate-case" data-shape="gate" data-dim>
@@ -271,7 +271,7 @@
     <div class="stage" data-shape="pulse">
       <div class="play">
         <h2 data-scramble>AgentPulse</h2>
-        <p>It scores each step of a multi-agent system and raises an alarm when a step looks ungrounded. The lines are <strong>17 good answers</strong> from my test. Red means it raised a false alarm.</p>
+        <p>It scores each step of a multi-agent system and raises an alarm when a step looks ungrounded. The lines in the heart are <strong>17 good answers</strong> from my test. Red means it raised a false alarm.</p>
         <fieldset data-play>
           <legend>Add a signal that watches for drift?</legend>
           <label><input type="radio" name="drift" value="pulse" checked>Off</label>
