@@ -1,6 +1,6 @@
 # soum-code.github.io
 
-[![The portfolio's first screen: a glowing wheel with one broken red spoke, in front of a moonlit stone temple with carved wheels](preview.jpg)](https://soum-code.github.io/)
+[![The portfolio's first screen: a town at night seen from above, laid out like a wheel, with one avenue glowing red](preview.jpg)](https://soum-code.github.io/)
 
 **[Open the site](https://soum-code.github.io/)**
 
@@ -17,11 +17,11 @@ I build LLM agent systems, then check where they fail. Each of the six main proj
 
 Smaller projects, including the team project AgentTrace, are listed under More.
 
-The setting is after the Sun Temple at Konark in Odisha: a stepped roof, a platform with carved wheels, and lamps. The wheel in front starts with one broken spoke and ends whole. Everything is sand and stone, so red only ever means that something failed.
+The setting is a town at night, laid out like a wheel: eight avenues for spokes, and a square for each project. One avenue has no power. As you scroll, a small light, the agent, leaves the middle and visits every square, and the camera flies with it. On the last screen it comes home down the dead avenue and the lights come back on behind it. Apart from that avenue, red only ever means that something failed.
 
 ## How it is made
 
-Plain HTML, CSS and WebGL2 with no libraries and no build step. Up to 60,000 particles, lighting, wet-floor reflections and bloom are all in [`script.js`](script.js).
+Plain HTML, CSS and WebGL2 with no libraries and no build step. Up to 60,000 particles, the town, wet-street reflections and bloom are all in [`script.js`](script.js).
 
 The panels, menu and buttons are liquid glass, drawn inside the 3D scene. The shader reads where each one sits on the page, bends the light at its edges and lets droplets merge as they slide.
 

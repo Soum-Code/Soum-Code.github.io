@@ -1,4 +1,4 @@
-// Konark by night + particle shapes, in plain WebGL2. No libraries.
+// A town by night, the agent that crosses it, and particle shapes, in plain WebGL2. No libraries.
 // The page reads fine without any of this: every section is normal HTML.
 (() => {
   'use strict';
@@ -82,7 +82,6 @@
   float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
   float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*noise(p);p=p*2.03+7.1;a*=.5;}return s;}`;
-  const FOG = 'const vec3 FOG=vec3(.021,.027,.043);\n';
   const QUAD = HEAD + 'out vec2 uv;void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,1,1);}';
 
   const program = (vs, fs) => {
@@ -103,77 +102,122 @@
     return { p, u };
   };
 
-  const sky = () => program(QUAD, HEAD + NOISE + FOG + `
-  in vec2 uv;out vec4 o;uniform float uT,uOn,uAspect;uniform vec2 uMoon;
+  // The town: everything below is laid out in town units, then moved so that the place the camera looks at is the origin.
+  const TOWN = `uniform vec4 uTown;uniform float uPower;
+  float fed(float r){return smoothstep(-3.,3.,r-53.+56.*uPower);} // power comes back from the edge of town, behind the agent
+  vec3 near(vec3 p){vec2 q=p.xz-uTown.xy;return vec3(uTown.z*q.x-uTown.w*q.y,p.y,uTown.w*q.x+uTown.z*q.y);}
+  `;
+  const HAZE = 'const vec3 HAZE=vec3(.085,.088,.150);\n';
+
+  const sky = () => program(QUAD, HEAD + NOISE + HAZE + `
+  in vec2 uv;out vec4 o;uniform float uT,uOn;uniform vec3 uF,uR,uU;uniform vec2 uShift;
   void main(){
-    vec2 q=vec2(uv.x*uAspect,uv.y);
-    float cloud=fbm(q*2.2+vec2(uT*.012,0.));
-    vec3 c=FOG*mix(.35,1.5,smoothstep(.2,1.,uv.y));
-    c+=vec3(.03,.055,.11)*smoothstep(.42,.85,cloud)*smoothstep(.35,1.,uv.y);
-    vec2 m=(uv-uMoon)*vec2(uAspect,1.);float md=length(m);      // the moon, and its halo in the cloud
-    c+=vec3(1.,.90,.74)*(smoothstep(.046,.043,md)*(.12+.85*fbm(m*38.+4.))+exp(-md*6.)*.11*(.35+cloud));
+    vec2 q=uv*2.-1.-uShift;vec3 d=normalize(uF+uR*q.x+uU*q.y);float y=max(d.y,0.);
+    vec3 c=mix(HAZE*1.25+vec3(.10,.055,.02)*exp(-y*16.),vec3(.012,.022,.060),smoothstep(0.,.42,y)); // town glow on the horizon, blue hour above
+    vec2 k=d.xz/(d.y+.12);float cloud=fbm(k*.8+uT*.006);
+    c+=vec3(.050,.050,.085)*smoothstep(.45,.85,cloud)*smoothstep(0.,.1,y);
+    vec2 g=k*34.;float st=hash(floor(g));
+    c+=vec3(.8,.88,1.)*smoothstep(.978,1.,st)*smoothstep(.22,0.,length(fract(g)-.5))*smoothstep(.08,.3,y)*(1.-smoothstep(.35,.6,cloud))*1.6;
     o=vec4(c*uOn,1.);
   }`);
 
-  const LAMPS = 10;
-  const box = () => program(HEAD + `
-  layout(location=0) in vec3 aP;layout(location=1) in vec3 aN;layout(location=2) in float aK;
-  uniform mat4 uVP;uniform vec2 uShift;out vec3 P;out vec3 N;flat out float K;
-  void main(){P=aP;N=aN;K=aK;gl_Position=uVP*vec4(aP,1.);gl_Position.xy+=uShift*gl_Position.w;}`,
-  HEAD + NOISE + FOG + `
-  in vec3 P;in vec3 N;flat in float K;out vec4 o;
-  uniform vec3 uEye,uGlow,uLamp[${LAMPS}];uniform float uSolid,uT,uWall;
+  // Streets: eight avenues and seven ring roads, the plan of a chariot wheel. Lamps throw pools of light on wet tar.
+  const ground = () => program(HEAD + `uniform mat4 uVP;uniform vec2 uShift;uniform vec4 uTown;out vec3 P;out vec2 G;
+  void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;P=vec3(c.x*260.,0.,c.y*260.);
+    G=vec2(uTown.z*P.x+uTown.w*P.z,-uTown.w*P.x+uTown.z*P.z)+uTown.xy;
+    gl_Position=uVP*vec4(P,1.);gl_Position.xy+=uShift*gl_Position.w;}`,
+  HEAD + NOISE + HAZE + `in vec3 P;in vec2 G;out vec4 o;uniform vec3 uEye,uGlow;uniform float uPower,uSolid,uFog;
+  float fed(float r){return smoothstep(-3.,3.,r-53.+56.*uPower);}
   void main(){
-    vec3 n=normalize(N),V=normalize(uEye-P);
+    float r=length(G),a=atan(-G.y,G.x),k=floor(a/.7853982+.5),da=a-k*.7853982,spoke=mod(k,8.);
+    float s=r*cos(da),t=r*sin(da),R=floor(r/7.+.5)*7.,dr=r-R;
+    float ave=step(4.6,r)*step(r,53.),ring=step(6.9,R)*step(R,49.5),dead=step(.5,spoke)*step(spoke,1.5);
+    float road=max(smoothstep(.86,.78,abs(t))*ave,smoothstep(.70,.62,abs(dr))*ring);
+    bool sq=spoke<.5||spoke>2.5;float pd=length(vec2(s-21.,t)),plaza=max(sq?smoothstep(4.3,4.2,pd):0.,smoothstep(4.7,4.6,r));
+    if(r<8.)pd=r;
+    float fine=noise(G*9.),big=fbm(G*.35);
+    vec3 alb=mix(vec3(.060,.062,.050)*(.5+big),vec3(.050,.050,.058)*(.7+.5*fine),road);
+    float stones=smoothstep(.0,.10,abs(fract(pd*1.1)-.5))*.35+.65;alb=mix(alb,vec3(.115,.100,.090)*stones*(.75+.4*fine),plaza);
+    float mark=road*(1.-plaza)*smoothstep(.05,.03,abs(t))*step(.5,fract(s*.9))*ave;
+    float n=floor(6.2831853*max(R,7.)/2.6+.5),along=(fract(a/6.2831853*n+.5)-.5)*2.6,sl=(fract(s/2.2+.5)-.5)*2.2;
+    float la=ave*exp(-(sl*sl+pow(abs(t)-.98,2.))*1.3)*(1.-plaza),lr=ring*exp(-(along*along+pow(dr-.85,2.))*1.3)*(1.-plaza)*step(1.4,abs(t));
+    vec3 gold=vec3(1.,.56,.21),red=vec3(1.,.07,.03);
+    vec3 c=alb*vec3(.55,.75,1.5)*.55+mark*vec3(.05);
+    c+=(la*mix(gold,mix(red*.55,gold,fed(r)),dead)+lr*gold)*(alb*7.+.05)*(r<56.?1.:0.);
+    c+=plaza*alb*gold*(.9+1.4*exp(-pow(pd-4.3,2.)*1.6));
+    float puddle=smoothstep(.45,.68,fbm(G*.55+3.))*max(road,plaza);
+    vec3 V=normalize(uEye-P),nn=normalize(vec3((noise(G*7.)-.5)*.10,1.,(noise(G*7.+9.)-.5)*.10)),L=vec3(0.,2.7,0.)-P;float d2=dot(L,L);L/=sqrt(d2);
+    float fres=mix(.05,1.,pow(1.-max(dot(V,nn),0.),4.))*(.25+.75*puddle);
+    c+=alb*uGlow*(max(L.y,0.)*4./(1.+d2*.35))+uGlow*fres*pow(max(dot(reflect(-V,nn),L),0.),mix(8.,30.,puddle))*.7+HAZE*fres*.8;
     float dist=length(P-uEye);
-    vec2 s=abs(n.y)>.5?P.xz:(abs(n.x)>.5?P.zy:P.xy);
-    float grain=fbm(s*1.7),fine=noise(s*26.);
-    if(K>2.5){o=vec4(vec3(5.,2.3,.6)*(.85+.15*sin(uT*7.+P.x*9.)),1.)*uSolid;return;} // a flame
-    vec2 b=s*vec2(.62,1.7);b.x+=.5*mod(floor(b.y),2.);                 // sandstone in courses
-    vec2 e=abs(fract(b)-.5);
-    float joint=K>.5&&K<1.5?1.:mix(.45,1.,smoothstep(.5,.455,max(e.x+.02,e.y)));
-    vec3 alb=vec3(.47,.35,.245)*(.42+.85*grain)*(.8+.34*fine)*(K>.5&&K<1.5?1.:.72+.5*hash(floor(b)))*joint;
-    if(abs(n.y)<.5&&abs(P.z+8.5)<.01)alb*=.5;                           // the wall sits back in shadow, the carving stands out
-    if(K>.5&&P.y<3.2)alb*=mix(.4,1.3,smoothstep(-8.5,-8.2,P.z));
-    bool wet=K>1.5&&n.y>.5;
-    float puddle=wet?smoothstep(.34,.62,fbm(P.xz*.42+3.)):0.;
-    if(wet)alb*=mix(.5,.16,puddle);
-    // moon, very low, so shapes read without looking lit
-    vec3 c=alb*((P.y>3.2?3.:1.)*vec3(.040,.056,.088)*(.25+.75*max(dot(n,normalize(vec3(-.5,.45,.75))),0.))+vec3(.003,.006,.012));
-    vec3 rn=n;
-    if(wet){float a=mix(.075,.012,puddle);rn=normalize(n+vec3(noise(P.xz*7.)-.5,0.,noise(P.xz*7.+9.)-.5)*a*2.);}
-    vec3 R=reflect(-V,rn);
-    float fres=wet?mix(.06,1.,pow(1.-max(dot(V,rn),0.),4.)):0.;
-    for(int i=0;i<${LAMPS};i++){
-      vec3 L=uLamp[i]-P;float d2=dot(L,L);if(d2>160.)continue;vec3 l=L/sqrt(d2);float on=i>3?uWall:1.;
-      float up=.35+.65*max(dot(l,vec3(0.,-1.,0.)),0.);          // uplights: walls above them catch most
-      c+=alb*on*vec3(1.,.47,.15)*(max(dot(n,l),0.)*up*(wet?.75:2.9)/(.25+d2*.62));
-      if(wet)c+=on*vec3(1.,.45,.14)*fres*pow(max(dot(R,l),0.),mix(70.,520.,puddle))*3.2/(1.+d2*.05);
-    }
-    vec3 G=vec3(0.,2.7,0.)-P;float g2=dot(G,G);vec3 g=G/sqrt(g2);
-    c+=alb*uGlow*(max(dot(n,g)*.7+.3,0.)*2.1/(.8+g2*.5));
-    if(wet)c+=uGlow*fres*pow(max(dot(R,g),0.),mix(9.,26.,puddle))*.55;
-    float mist=(1.-exp(-dist*.05))*exp(-max(P.y,0.)*.55)*(.35+.9*fbm(vec2(P.x*.35+uT*.05,P.z*.3+P.y*.6)));
-    c=mix(c,vec3(.046,.052,.070)+uGlow*.012,clamp(mist*.8,0.,.75));                  // ground mist
-    c=mix(FOG*1.15,c,exp(-dist*dist*.0013));
-    float wave=uSolid*1.6-length(P.xz)*.032;                         // solid spreads outward, block by block
-    if(wave<hash(floor(s*3.))*.3)discard;
-    o=vec4(c+vec3(.2,.13,.06)*smoothstep(.45,.0,wave-hash(floor(s*3.))*.3)*step(uSolid,.999),1.);
+    c=mix(HAZE,c,exp(-dist*uFog));
+    o=vec4(c*uSolid,1.);
   }`);
 
-  const wire = () => program(HEAD + `
-  layout(location=0) in vec3 aA;layout(location=1) in vec3 aB;layout(location=2) in vec3 aM; // t, delay, kind
-  uniform mat4 uVP;uniform vec2 uShift;uniform float uBuild,uSolid,uT;out vec4 C;
+  // Houses, stair rooms and roof tanks. One small mesh each, drawn many times.
+  const house = () => program(HEAD + TOWN + `
+  layout(location=0) in vec3 aP;layout(location=1) in vec3 aN;layout(location=2) in vec4 aA;layout(location=3) in vec4 aB; // x z turn base, w h d seed
+  uniform mat4 uVP;uniform vec2 uShift;uniform float uSolid;out vec3 P;out vec3 N;out vec3 Q;flat out vec4 K;flat out float D;flat out float F;
   void main(){
-    float grass=aM.z;
-    float p=grass>.5?uSolid:clamp((uBuild*1.55-aM.y)/.55,0.,1.);
-    vec3 P=mix(aA,aB,aM.x*p);
-    if(grass>.5)P.x+=aM.x*aM.x*.07*sin(uT*1.1+aA.x*3.+aA.z*2.);
-    gl_Position=uVP*vec4(P,1.);
-    float fade=1./(1.+gl_Position.w*.055);
-    gl_Position.xy+=uShift*gl_Position.w;
-    C=grass>.5?vec4(vec3(.085,.075,.018)*(.08+aM.x*.8)*aM.y,uSolid)
-      :vec4(vec3(1.,.78,.48)*(aM.x>p-.02&&p<1.?2.4:1.),step(.001,p)*fade*(1.-uSolid)*.8);
+    float c=cos(aA.z),s=sin(aA.z),up=clamp(uSolid*2.4-length(aA.xy)*.026,0.,1.);up=1.-pow(1.-up,3.);
+    Q=aP*aB.xyz;K=vec4(aB.xyz,fract(aB.w));D=floor(aB.w);F=fed(length(aA.xy));                // D: 0 house, 1 house without power, 2 roof things
+    vec3 p=vec3(aA.x+c*Q.x+s*Q.z,(Q.y+aA.w)*up,aA.y-s*Q.x+c*Q.z);
+    vec3 n=vec3(c*aN.x+s*aN.z,aN.y,-s*aN.x+c*aN.z);
+    P=near(p);N=vec3(uTown.z*n.x-uTown.w*n.z,n.y,uTown.w*n.x+uTown.z*n.z);
+    gl_Position=uVP*vec4(P,1.);gl_Position.xy+=uShift*gl_Position.w;
+  }`, HEAD + NOISE + HAZE + `
+  in vec3 P;in vec3 N;in vec3 Q;flat in vec4 K;flat in float D;flat in float F;out vec4 o;uniform vec3 uEye,uGlow;uniform float uFog;
+  void main(){
+    vec3 n=normalize(N);float side=abs(n.y)<.5?1.:0.,power=D>.5&&D<1.5?F:1.,h=K.w;
+    bool wide=abs(abs(Q.x)-K.x*.5)>abs(abs(Q.z)-K.z*.5);float u=wide?Q.x:Q.z,w=wide?K.x:K.z;
+    vec3 paint=mix(mix(vec3(.34,.27,.22),vec3(.22,.30,.31),step(.55,h)),vec3(.36,.24,.25),step(.82,h))*(.7+.45*noise(vec2(u,Q.y)*5.+h*50.));
+    if(D>1.5)paint=vec3(.075,.078,.085);
+    vec3 c=paint*vec3(.075,.105,.215)*(side>.5?.55+.45*max(dot(n,normalize(vec3(-.6,.3,.7))),0.):1.05);
+    if(side>.5){
+      float low=exp(-Q.y*1.25);if(D<1.5)c+=paint*mix(vec3(.30,.02,.01),vec3(1.05,.58,.22),power)*low;      // street light on the ground floor
+      if(D<1.5){
+        float cols=max(1.,floor(w/.44)),fx=(u/w+.5)*cols,fy=Q.y/.52;vec2 cell=floor(vec2(fx,fy)),q=fract(vec2(fx,fy))-.5;
+        float r1=hash(cell+floor(h*917.)+(wide?3.:41.)*sign(wide?Q.z:Q.x)),lit=step(r1,.46)*step(Q.y,K.y-.12);
+        lit*=.45+1.1*fract(r1*37.);
+        float px=max(fwidth(fx),fwidth(fy)),pane=smoothstep(.27,.27-min(px,.2)-.02,abs(q.x))*smoothstep(.30,.30-min(px,.2)-.02,abs(q.y-.03));
+        float bars=1.-.6*smoothstep(.05,.02,abs(q.x))*smoothstep(.35,.1,px);
+        c=mix(c,c*.35,pane*.8);
+        c+=vec3(1.,.60,.25)*mix(pane*bars*lit,.17,smoothstep(.5,1.4,px))*1.35*power;
+        float slab=smoothstep(.10,.04,abs(fract(fy+.5)-.5)*.52)*smoothstep(.4,.1,px);c+=paint*slab*(.05+.25*low*power);
+      }
+    }else{
+      vec2 e=vec2(K.x,K.z)*.5-abs(Q.xz);float edge=min(e.x,e.y);                 // roof: a parapet, stains, a lit stair
+      c*=.75+.6*fbm(Q.xz*2.+h*30.);c*=mix(1.55,1.,smoothstep(.05,.09,edge))*mix(.6,1.,smoothstep(.09,.30,edge+step(edge,.09)));
+    }
+    vec3 L=vec3(0.,2.7,0.)-P;float d2=dot(L,L);
+    c+=paint*uGlow*max(dot(n,L/sqrt(d2))*.75+.25,0.)*3.4/(1.+d2*.16);
+    c=mix(HAZE,c,exp(-length(P-uEye)*uFog));
+    o=vec4(c,1.);
+  }`);
+
+  // Street lamps and traffic. aK.x: 0 lamp (x, z, dead), 1 car on an avenue (avenue, start, speed), 2 car on a ring (radius, start, speed), 3 the agent's road (x, z, when)
+  const lights = () => program(HEAD + TOWN + `layout(location=0) in vec4 aK;uniform mat4 uVP;uniform vec2 uShift;uniform float uT,uPx,uSolid,uFog,uAt;out vec4 C;
+  void main(){
+    vec3 p,col=vec3(1.,.62,.27)*2.3;float size=1.;
+    if(aK.x<.5){p=vec3(aK.y,.95,aK.z);float dead=aK.w*(1.-fed(length(aK.yz)));col=mix(col,vec3(1.,.06,.03)*1.9*(.72+.28*sin(uT*3.+aK.y*5.)),dead);}
+    else if(aK.x>2.5){float d=uAt-aK.w,head=exp(-max(d,0.)*70.);p=vec3(aK.y,.22,aK.z);size=d<0.?0.:.75+2.6*head;col=vec3(.30,1.,.84)*(.75+1.1*head);} // it glows, and leaves a line behind it
+    else{float f=fract(aK.z+uT*aK.w*.004),lane=aK.w<0.?-.34:.34;size=.62;col=vec3(1.,.86,.66)*1.7;
+      if(aK.x<1.5){float a=aK.y*.7853982,q=5.+f*48.;p=vec3(cos(a)*q-sin(a)*lane,.14,-sin(a)*q-cos(a)*lane);
+        if(aK.y!=1.&&aK.y!=2.&&abs(q-21.)<4.4)size=0.;}
+      else{float a=f*6.2831853,q=aK.y+lane;p=vec3(cos(a)*q,.14,-sin(a)*q);}}
+    vec3 l=near(p);gl_Position=uVP*vec4(l,1.);float w=gl_Position.w;gl_Position.xy+=uShift*w;
+    float px=uPx*size*.34/w;gl_PointSize=clamp(px,1.6,90.);
+    C=vec4(col*min(1.,px/1.6*.8+.25)*exp(-w*uFog*.8)*smoothstep(.35,.9,uSolid)*step(.01,size),1.);
+  }`, HEAD + 'in vec4 C;out vec4 o;void main(){float d=length(gl_PointCoord-.5)*2.;float a=max(1.-d,0.);o=vec4(C.rgb*(a*a*.55+smoothstep(.34,.18,d)*1.6),1.);}');
+
+  // The plan of the town, drawn from the middle outwards while the page opens
+  const wire = () => program(HEAD + TOWN + `
+  layout(location=0) in vec3 aA;layout(location=1) in vec3 aB;layout(location=2) in vec2 aM; // t, delay
+  uniform mat4 uVP;uniform vec2 uShift;uniform float uBuild,uSolid;out vec4 C;
+  void main(){
+    float p=clamp((uBuild*1.55-aM.y)/.55,0.,1.);
+    gl_Position=uVP*vec4(near(mix(aA,aB,aM.x*p)),1.);gl_Position.xy+=uShift*gl_Position.w;
+    C=vec4(vec3(1.,.78,.48)*(aM.x>p-.02&&p<1.?2.4:1.),step(.001,p)*(1.-uSolid)*.55);
   }`, HEAD + 'in vec4 C;out vec4 o;void main(){o=vec4(C.rgb*C.a,C.a);}');
 
   const beam = () => program(HEAD + `
@@ -189,7 +233,7 @@
   const point = () => program(HEAD + `
   layout(location=0) in vec4 aFrom;layout(location=1) in vec4 aTo;layout(location=2) in vec3 aS;
   uniform mat4 uVP;uniform vec2 uShift;uniform vec3 uMouse,uTint;
-  uniform float uM,uT,uRot,uOn,uPx,uFlip,uGain,uBeat;out vec4 C;
+  uniform float uM,uT,uRot,uOn,uPx,uFlip,uGain,uBeat,uFar;out vec4 C;
   void main(){
     float m=clamp(uM*1.6-aS.x*.6,0.,1.);m=m*m*(3.-2.*m);
     vec3 p=mix(aFrom.xyz,aTo.xyz,m);
@@ -212,9 +256,9 @@
     p.xy+=vec2(cos(turn),sin(turn))*k*(.03+.24*aS.y);p.z+=k*(aS.x-.35)*1.3;
     if(uFlip>.5)p.y=-p.y;
     gl_Position=uVP*vec4(p,1.);
-    float w=gl_Position.w,size=mix(.5,1.6,aS.z*aS.z*aS.z)*(1.+.5*f*(1.-amb));
+    float w=gl_Position.w/uFar,size=mix(.5,1.6,aS.z*aS.z*aS.z)*(1.+.5*f*(1.-amb));
     gl_PointSize=max(uPx*size*(uFlip>.5?2.6:1.)/w,1.);
-    gl_Position.xy+=uShift*w;
+    gl_Position.xy+=uShift*gl_Position.w;
     float tw=.72+.28*sin(uT*(1.+aS.y*2.5)+h.z*4.);
     vec3 col=mix(uTint*mix(vec3(1.2,.80,.50),vec3(.92,1.,1.12),smoothstep(.9,4.4,p.y)),vec3(1.,.07,.03)*1.6,clamp(f,0.,1.)*(1.-amb));
     float a=mix(.16+.5*aS.y*aS.y,.22,amb)*tw*on*uGain;
@@ -285,76 +329,56 @@
 
   /* ---------- geometry ---------- */
 
-  // The Sun Temple at Konark, reduced to blocks: a platform with carved wheels, and a stepped roof behind it.
-  const solids = [ // centre xyz, size xyz, kind (0 stone, 1 carved wheel, 2 wet, 3 flame)
-    [0, -0.5, -14, 60, 1, 60, 2],
-    [0, 0.1, 0, 5.2, 0.2, 5.2, 2], [0, 0.3, 0, 4.2, 0.2, 4.2, 2], [0, 0.5, 0, 3.2, 0.2, 3.2, 2],
-    [0, 1.7, -11.5, 34, 3.4, 6, 0], [0, 0.2, -11.4, 34, 0.4, 6.6, 0], [0, 0.52, -11.4, 34, 0.2, 6.3, 0],
-    [0, 3.1, -11.4, 34, 0.16, 6.3, 0], [0, 3.45, -11.4, 34, 0.3, 6.7, 0],
-    [0, 5.1, -16, 12.6, 3.2, 8, 0], [0, 6.5, -16, 13.4, 0.3, 8.8, 0],
-    [-4.6, 5.1, -11.9, 1.1, 3, 0.5, 0], [-2.4, 5.1, -11.9, 0.8, 3, 0.5, 0], [2.4, 5.1, -11.9, 0.8, 3, 0.5, 0], [4.6, 5.1, -11.9, 1.1, 3, 0.5, 0],
-  ];
-  for (let i = 0, y = 6.8; i < 12; i++) { // roof: three groups of steps, each smaller than the last
-    const w = 13.8 - i * 0.92 - ((i / 4) | 0) * 0.5, gap = i % 4 === 3 ? 0.42 : 0.12;
-    solids.push([0, y + 0.1, -16, w, 0.2, w * 0.66, 1], [0, y + 0.2 + gap / 2, -16, w - 1.1, gap, (w - 1.1) * 0.66, 1]);
-    y += 0.2 + gap;
-  }
-  solids.push([0, 11.25, -16, 1.5, 0.5, 1.5, 1], [0, 11.65, -16, 2.1, 0.32, 2.1, 1], [0, 12, -16, 0.7, 0.5, 0.7, 1]);
-  const lampAt = [], wheelsAt = [-10.4, -7, -3.6, 3.6, 7, 10.4];
-  for (const [x, z] of [[-5, 0.4], [5, 0.4], [-5.6, -4.6], [5.6, -4.6]]) { // lamp posts
-    solids.push([x, 0.12, z, 0.95, 0.24, 0.95, 0], [x, 0.6, z, 0.5, 0.8, 0.5, 0], [x, 1.06, z, 0.8, 0.14, 0.8, 0], [x, 1.23, z, 0.07, 0.2, 0.07, 3]);
-    lampAt.push([x, 1.5, z]);
-  }
-  for (const x of [-8.7, -5.3, -1.9, 1.9, 5.3, 8.7]) { solids.push([x, 0.1, -7.7, 0.4, 0.2, 0.4, 0], [x, 0.29, -7.7, 0.07, 0.18, 0.07, 3]); lampAt.push([x, 0.55, -7.5]); }
-
-  solids.sort((a, b) => b[2] - a[2]); // nearest first, so hidden stone is never shaded
-  const tri = [], lines = [];
-  for (const [cx, cy, cz, sx, sy, sz, kind] of solids) {
-    const c = [cx, cy, cz], h = [sx / 2, sy / 2, sz / 2];
-    for (let ax = 0; ax < 3; ax++) for (const sg of [-1, 1]) {
-      const b = (ax + 1) % 3, d = (ax + 2) % 3, n = [0, 0, 0]; n[ax] = sg;
-      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
-        const p = [0, 0, 0]; p[ax] = c[ax] + sg * h[ax]; p[b] = c[b] + i * h[b]; p[d] = c[d] + j * h[d];
-        tri.push(...p, ...n, kind);
-      }
-    }
-    if (cy < 0) continue;
-    for (let ax = 0; ax < 3; ax++) for (const i of [-1, 1]) for (const j of [-1, 1]) {
-      const b = (ax + 1) % 3, d = (ax + 2) % 3, p = [0, 0, 0], q = [0, 0, 0];
-      p[b] = q[b] = c[b] + i * h[b]; p[d] = q[d] = c[d] + j * h[d];
-      p[ax] = c[ax] - h[ax]; q[ax] = c[ax] + h[ax];
-      const delay = clamp(Math.hypot(cx, cy - 2, cz) / 30) * 0.75 + rnd() * 0.22;
-      lines.push(...p, ...q, 0, delay, 0, ...p, ...q, 1, delay, 0);
+  // The town, seen as the wheel in the mark: eight avenues for spokes, ring roads, and squares where the projects stand.
+  // Avenue 1 is the broken spoke: it has no power until the agent comes home on the last screen.
+  const DEAD = 1, SQUARES = [0, 7, 6, 5, 4, 3], spot = (r, a) => [Math.cos(a) * r, -Math.sin(a) * r];
+  const homesAt = [], tanks = [], lamps = [], lines = [];
+  const free = (x, z, room) => { // clear of the avenues and the squares
+    const r = Math.hypot(x, z), a = Math.atan2(-z, x), k = Math.round(a / (TAU / 8)), da = a - k * (TAU / 8);
+    if (Math.abs(r * Math.sin(da)) < 1.05 + room || r < 5 + room) return false;
+    return SQUARES.every((q) => { const [sx, sz] = spot(21, (q * TAU) / 8); return Math.hypot(x - sx, z - sz) > 4.6 + room; });
+  };
+  for (let band = 0; band < 8; band++) for (const row of [0, 1]) {
+    const r = (band + 1) * 7 + (row ? 4.95 : 2.05), count = Math.floor((TAU * r) / 1.95), town = band < 6;
+    for (let i = 0; i < count; i++) {
+      if (!town && rnd() < 0.55 + 0.3 * (band - 6)) continue; // the edge of town thins out
+      const a = ((i + 0.5 + (rnd() - 0.5) * 0.2) / count) * TAU, w = 1.2 + rnd() * 0.55, d = 1.35 + rnd() * 0.75, [x, z] = spot(r + (rnd() - 0.5) * 0.4, a);
+      if (!free(x, z, 0.75)) continue;
+      const floors = 1 + ((rnd() * (rnd() < 0.12 ? 6 : 3.4)) | 0), h = Math.min(floors, r > 14 && r < 30 ? 4 : 6) * 0.52 + 0.16, turn = a + TAU / 4 + (rnd() - 0.5) * 0.08;
+      const off = Math.abs(Math.atan2(Math.sin(a - (DEAD * TAU) / 8), Math.cos(a - (DEAD * TAU) / 8))) * r < 3.6 ? 1 : 0;
+      homesAt.push(x, z, turn, 0, w, h, d, off + rnd() * 0.99);
+      const put = (u, v) => [x + Math.cos(turn) * u + Math.sin(turn) * v, z - Math.sin(turn) * u + Math.cos(turn) * v];
+      if (rnd() < 0.6) homesAt.push(...put(w * 0.2, d * 0.22), turn, h, 0.5, 0.42, 0.55, 2 + rnd() * 0.9); // stair room
+      if (rnd() < 0.75) tanks.push(...put(-w * 0.24, -d * 0.2 + rnd() * 0.3), 0, h + 0.06, 0.34, 0.36, 0.34, 2.5); // the black water tank on every roof
     }
   }
-  // The wheels on the platform wall: two rims, eight broad spokes, eight thin ones, a hub
-  for (const cx of wheelsAt) {
-    const cy = 1.82, back = -8.5, R = 1.3;
-    const at = (r, a, z) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r, back + z];
-    const quad = (a, b, c, d, n) => { for (const p of [a, b, c, a, c, d]) tri.push(...p, ...n, 1); };
-    const plate = (pts, z) => pts.forEach((p, i) => { // a flat piece, raised by z, with its edges
-      const q = pts[(i + 1) % pts.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), up = (v, k) => [cx + v[0], cy + v[1], back + k];
-      quad(up(p, 0), up(q, 0), up(q, z), up(p, z), [(q[1] - p[1]) / l, (p[0] - q[0]) / l, 0]);
-      if (i > 1) tri.push(...up(pts[0], z), 0, 0, 1, 1, ...up(pts[i - 1], z), 0, 0, 1, 1, ...up(p, z), 0, 0, 1, 1);
-    });
-    for (const [r0, r1, z] of [[1.0, 1.24, 0.3], [0.86, 0.92, 0.2], [0, 0.24, 0.42]]) for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * TAU, b = ((i + 1) / 48) * TAU, m = (a + b) / 2, n = [Math.cos(m), Math.sin(m), 0];
-      quad(at(r0 * R, a, z), at(r1 * R, a, z), at(r1 * R, b, z), at(r0 * R, b, z), [0, 0, 1]);
-      quad(at(r1 * R, a, 0), at(r1 * R, b, 0), at(r1 * R, b, z), at(r1 * R, a, z), n);
-      if (r0) quad(at(r0 * R, a, 0), at(r0 * R, b, 0), at(r0 * R, b, z), at(r0 * R, a, z), n.map((v) => -v));
-      if (r1 > 1) lines.push(...at(r1 * R, a, z), ...at(r1 * R, b, z), 0, 0.5, 0, ...at(r1 * R, a, z), ...at(r1 * R, b, z), 1, 0.5, 0);
-    }
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU, broad = i % 2 === 0, turn = ([r, t]) => [(Math.cos(a) * r - Math.sin(a) * t) * R, (Math.sin(a) * r + Math.cos(a) * t) * R];
-      plate((broad ? [[0.2, -0.03], [0.62, -0.13], [1.02, -0.03], [1.02, 0.03], [0.62, 0.13], [0.2, 0.03]] : [[0.2, -0.018], [1.02, -0.018], [1.02, 0.018], [0.2, 0.018]]).map(turn), broad ? 0.24 : 0.14);
-    }
+  for (let k = 0; k < 8; k++) {
+    const a = (k * TAU) / 8, c = Math.cos(a), n = Math.sin(a), square = SQUARES.includes(k);
+    for (let s = 5.5; s < 53; s += 2.2) { const q = Math.round(s / 2.2) * 2.2; if (square && Math.abs(q - 21) < 4.4) continue; for (const t of [-0.98, 0.98]) lamps.push(0, c * q - n * t, -n * q - c * t, k === DEAD ? 1 : 0); }
+    if (square) for (let i = 0; i < 14; i++) { const [x, z] = spot(21, a), b = ((i + 0.5) / 14) * TAU; lamps.push(0, x + Math.cos(b) * 4.45, z + Math.sin(b) * 4.45, 0); }
+    for (let i = 0; i < 16; i++) lamps.push(1, k, rnd(), (rnd() < 0.5 ? -1 : 1) * (3 + rnd() * 5));
+    for (let i = 0; i < 12; i++) lines.push(...[0, 1].flatMap((t) => [c * (4.6 + i * 4), 0, -n * (4.6 + i * 4), c * (8.6 + i * 4), 0, -n * (8.6 + i * 4), t, i * 0.06]));
   }
-  // Grass around the lamp posts
-  for (const [lx, , lz] of lampAt.slice(0, 4)) for (let i = 0; i < 260; i++) {
-    const a = rnd() * TAU, r = Math.sqrt(rnd()) * 1.5, x = lx + Math.cos(a) * r * 1.1, z = lz - 0.3 + Math.sin(a) * r * 0.6;
-    const top = 0.12 + rnd() * 0.42 * (1.2 - r / 1.5), near = 1.5 / (0.5 + r);
-    const e = [x, 0, z, x + (rnd() - 0.5) * 0.22, top, z + (rnd() - 0.5) * 0.12];
-    lines.push(...e, 0, near, 1, ...e, 1, near, 1);
+  for (let R = 7; R < 50; R += 7) {
+    const n = Math.floor((TAU * R) / 2.6 + 0.5);
+    for (let i = 0; i < n; i++) { const [x, z] = spot(R + 0.85, (i / n) * TAU); if (free(x, z, 0.1)) lamps.push(0, x, z, 0); }
+    for (let i = 0; i < R; i++) lamps.push(2, R, rnd(), (rnd() < 0.5 ? -1 : 1) * (60 / R + rnd() * 1.5));
+    for (let i = 0; i < 96; i++) { const p = spot(R, (i / 96) * TAU), q = spot(R, ((i + 1) / 96) * TAU); lines.push(...[0, 1].flatMap((t) => [p[0], 0, p[1], q[0], 0, q[1], t, R / 70 + rnd() * 0.12])); }
+  }
+  for (let i = 0; i < 260; i++) { const [x, z] = spot(58 + rnd() ** 1.6 * 150, rnd() * TAU); lamps.push(0, x, z, 0); } // villages, far off
+  // The agent's road: out of the hub, square to square by the ring road, then down the dead avenue from the far end.
+  // One unit of "when" is one section of the page.
+  for (let i = 0; i <= 2700; i++) {
+    const at = i / 300, arc = clamp(at, 1, 6) - 1 + clamp(at - 6) * 2;
+    lamps.push(3, ...spot(21 * clamp(at) + 29 * clamp(at - 7) - 50 * clamp(at - 8), (-arc * TAU) / 8), at);
+  }
+  const cube = [], drum = [];
+  for (const [ax, sg] of [[0, 1], [0, -1], [1, 1], [2, 1], [2, -1]]) for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+    const p = [0, 0, 0], n = [0, 0, 0]; p[ax] = sg / 2; n[ax] = sg; p[(ax + 1) % 3] = i / 2; p[(ax + 2) % 3] = j / 2; p[1] += 0.5; cube.push(...p, ...n);
+  }
+  for (let i = 0; i < 12; i++) {
+    const [a, b] = [i, i + 1].map((k) => (k / 12) * TAU), at = (q, y) => [Math.cos(q) / 2, y, Math.sin(q) / 2], n = (q) => [Math.cos(q), 0, Math.sin(q)];
+    drum.push(...at(a, 0), ...n(a), ...at(b, 0), ...n(b), ...at(b, 1), ...n(b), ...at(a, 0), ...n(a), ...at(b, 1), ...n(b), ...at(a, 1), ...n(a), 0, 1, 0, 0, 1, 0, ...at(a, 1), 0, 1, 0, ...at(b, 1), 0, 1, 0);
   }
 
   /* ---------- particle shapes: xyz + "this is the part that failed" ---------- */
@@ -390,27 +414,13 @@
     return Array.from({ length: states }, (_, s) => new Float32Array(N * 4).map((_, i) => out[(i >> 2) * W4 + s * 4 + (i & 3)]));
   }
 
-  // A stone chariot wheel, after the ones at Konark. Home: one spoke broken. Contact: whole again.
-  const wheel = (broken) => {
-    const thick = () => {
-      const i = (rnd() * 8) | 0, r = mix(0.36, 1.26, rnd()), t = (r - 0.36) / 0.9;
-      const wide = 0.025 + 0.085 * Math.pow(Math.sin(Math.PI * t), 1.5), bad = broken && i === 1;
-      let x = r, y = (rnd() < 0.55 ? (rnd() < 0.5 ? -1 : 1) : g()) * wide, a = (i / 8) * TAU;
-      const z = (rnd() < 0.6 ? (rnd() < 0.5 ? -1 : 1) : g()) * 0.07;
-      if (bad) { if (t > 0.42) { x += 0.2 + 0.1 * rnd() * t; y += 0.13 + (t - 0.42) * 0.34; } else if (rnd() < 0.12) { x += rnd() * 0.5; y += g() * 0.25; } }
-      return [Math.cos(a) * x - Math.sin(a) * y, Math.sin(a) * x + Math.cos(a) * y, z, bad ? 1 : 0];
-    };
-    return make([
-      [20, () => { const p = hoop(1.5, 0.1); p[2] *= 1.5; return p; }],
-      [9, () => hoop(1.3, 0.022)],
-      [8, () => { const a = (((rnd() * 56) | 0) / 56) * TAU; return ball(Math.cos(a) * 1.66, Math.sin(a) * 1.66, 0, 0.034); }],
-      [6, () => { const a = (((rnd() * 40) | 0) / 40) * TAU; return ball(Math.cos(a) * 1.5, Math.sin(a) * 1.5, 0.15, 0.03); }],
-      [7, () => { const r = 0.26 * Math.sqrt(rnd()), a = rnd() * TAU; return [Math.cos(a) * r, Math.sin(a) * r, 0.2 * (1 - (r / 0.3) ** 2) * (rnd() < 0.5 ? -1 : 1), 0]; }],
-      [5, () => hoop(0.34, 0.035)],
-      [23, thick],
-      [8, () => { const i = (rnd() * 8) | 0; if (broken && i === 1) return hoop(1.3, 0.022); const a = (i / 8) * TAU, p = hoop(0.13, 0.014); return [p[0] + Math.cos(a) * 0.82, p[1] + Math.sin(a) * 0.82, (rnd() < 0.5 ? -1 : 1) * 0.085, 0]; }],
-      [9, () => { const a = (((rnd() * 8) | 0) + 0.5) / 8 * TAU, r = mix(0.36, 1.28, rnd()), w = 0.014 + 0.012 * Math.abs(Math.sin(r * 22)); return [Math.cos(a) * r + g() * w, Math.sin(a) * r + g() * w, g() * 0.03, 0]; }],
-    ]);
+  // Seen from above, the grains are light running along the streets. Home: the dead avenue burns red. Last screen: all gold.
+  const plan = (broken) => {
+    const drop = 2.7; // the shader lifts every shape by this much
+    const street = () => { const i = (rnd() * 8) | 0, bad = broken && i === DEAD, r = 5 + rnd() ** 0.8 * 45, t = g() * (bad ? 1.1 : 0.7), a = (i * TAU) / 8; return [Math.cos(a) * r - Math.sin(a) * t, 0.4 + rnd() ** 3 * (bad ? 5 : 1.6) - drop, -Math.sin(a) * r - Math.cos(a) * t, bad ? 1 : 0]; };
+    const ring = () => { const R = 7 * (1 + ((Math.sqrt(rnd()) * 7) | 0)), [x, z] = spot(R + g() * 0.6, rnd() * TAU); return [x, 0.4 + rnd() ** 3 * 1.4 - drop, z, 0]; };
+    const hub = () => { const [x, z] = spot(4.4 * Math.sqrt(rnd()), rnd() * TAU); return [x, 0.3 + rnd() ** 4 * 9 - drop, z, 0]; };
+    return make([[broken ? 46 : 40, street], [38, ring], [14, hub]]);
   };
 
   // Killpoint: a target. Its 42 discs are actions, each killed right after it went through. States: before, then the repeats under each guard.
@@ -564,9 +574,9 @@
 
   // Shapes are built when first needed, or in quiet moments after the page has opened.
   const groups = [
-    [['broken'], () => [wheel(true)]], [['scope', 'scope.a', 'scope.b', 'scope.c'], lift(scope)], [['lock', 'lock.b', 'lock.c', 'lock.d'], lift(lock)],
+    [['broken'], () => [plan(true)]], [['scope', 'scope.a', 'scope.b', 'scope.c'], lift(scope)], [['lock', 'lock.b', 'lock.c', 'lock.d'], lift(lock)],
     [['gate', 'gate.b', 'gate.c'], lift(gate)], [['pulse', 'pulse.on'], lift(pulse)],
-    [['tower', 'tower.self', 'tower.other', 'tower.prm'], tower], [['sheet', 'sheet.a', 'sheet.b', 'sheet.c'], lift(sheet)], [['whole'], () => [wheel(false)]],
+    [['tower', 'tower.self', 'tower.other', 'tower.prm'], tower], [['sheet', 'sheet.a', 'sheet.b', 'sheet.c'], lift(sheet)], [['whole'], () => [plan(false)]],
   ];
   // A few grains stay behind as dust in the air (w = 2 marks them)
   const dust = Array.from({ length: Math.round(N * 0.014) }, () => [(rnd() - 0.5) * 15, rnd() * 6 - 2.4, 5 - rnd() * 13, 2]).flat();
@@ -597,8 +607,13 @@
   let from = shapeOf('broken').slice(), to = shapes.broken, morph = 1, shapeName = 'broken';
 
   function setup() {
-    P = { sky: sky(), box: box(), wire: wire(), beam: beam(), point: point(), blur: blur(), final: final() };
-    VAO = { none: gl.createVertexArray(), box: vao(new Float32Array(tri), [3, 3, 1], 7), wire: vao(new Float32Array(lines), [3, 3, 3], 9) };
+    P = { sky: sky(), ground: ground(), house: house(), lights: lights(), wire: wire(), beam: beam(), point: point(), blur: blur(), final: final() };
+    VAO = { none: gl.createVertexArray(), wire: vao(new Float32Array(lines), [3, 3, 2], 8), lights: vao(new Float32Array(lamps), [4], 4) };
+    for (const [name, mesh, list] of [['house', cube, homesAt], ['tank', drum, tanks]]) {
+      VAO[name] = vao(new Float32Array(mesh), [3, 3], 6);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STATIC_DRAW);
+      for (const i of [2, 3]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 2) * 16); gl.vertexAttribDivisor(i, 1); }
+    }
     VAO.point = gl.createVertexArray(); gl.bindVertexArray(VAO.point);
     buf = [from, to, seeds].map((d, i) => {
       const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, i < 2 ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
@@ -736,15 +751,15 @@
 
   /* ---------- state ---------- */
 
-  const looks = { // camera swing, brightness (dense shapes need less), how close the camera stands
-    broken: { yaw: -0.05, near: 0.8 }, scope: { yaw: 0.12, gain: 0.8 }, lock: { yaw: -0.1, gain: 0.8 }, gate: { yaw: 0.14 },
-    pulse: { yaw: -0.18 }, tower: { yaw: 0.2 }, sheet: { yaw: -0.08, gain: 0.8 }, whole: { yaw: 0.04, near: 0.8 },
+  const looks = { // camera swing, brightness (dense shapes need less)
+    broken: { yaw: 0 }, scope: { yaw: 0.12, gain: 0.8 }, lock: { yaw: -0.1, gain: 0.8 }, gate: { yaw: 0.14 },
+    pulse: { yaw: -0.18 }, tower: { yaw: 0.2 }, sheet: { yaw: -0.08, gain: 0.8 }, whole: { yaw: 0 },
   };
   const lookOf = (name) => looks[name.split('.')[0]];
   const calm = ['whole', 'scope', 'scope.c', 'lock', 'gate', 'gate.b', 'sheet', 'sheet.a']; // nothing has failed here, so no red light
   const SAND = [1.08, 0.88, 0.64];
-  const S = { near: 1, wall: 1, build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, bad: 1, gain: 1, hush: 1, burst: 0, glass: 0 };
-  const goal = { wall: 1, dim: 1, hush: 1, sx: 0, sy: 0, mx: 0, my: 0, push: 0 };
+  const S = { y: 0, build: 0, solid: 0, on: 0, dim: 1, yaw: 0, sx: 0, sy: 0, mx: 0, my: 0, push: 0, bad: 1, gain: 1, hush: 1, burst: 0, glass: 0 };
+  const goal = { dim: 1, hush: 1, sx: 0, sy: 0, mx: 0, my: 0, push: 0 };
   let entered = false, holding = false, auto = false, T = 0, last = 0, raf = 0;
 
   // Freeze the grains where they are now, then send them to the new shape.
@@ -769,7 +784,6 @@
     if (!current) return;
     const tall = innerWidth <= 900 || innerWidth < innerHeight;
     const text = 'dim' in current.dataset && !header.classList.contains('open'); // reading: the scene steps back, the grains most of all
-    goal.wall = current.closest('.project') ? 0.4 : 1; // beside a project the carved wall steps back
     goal.dim = text ? 0.42 : 1; goal.hush = text ? 0.5 : 1;
     goal.sx = tall ? 0 : current.classList.contains('home') ? 0.44 : text ? -0.1 : -0.28;
     goal.sy = tall ? (current.classList.contains('home') ? 0.46 : 0.34) : 0;
@@ -777,9 +791,9 @@
   }
   onMenu = place; // with the menu open there is no text to read, so the scene brightens
   function settle() {
-    S.build = S.solid = S.on = S.burst = S.glass = 1; S.wall = goal.wall; S.dim = goal.dim; S.hush = goal.hush; S.sx = goal.sx; S.sy = goal.sy;
+    S.build = S.solid = S.on = S.burst = S.glass = 1; S.dim = goal.dim; S.hush = goal.hush; S.sx = goal.sx; S.sy = goal.sy;
     const look = lookOf(shapeName);
-    S.yaw = look.yaw; S.gain = look.gain || 1; S.near = look.near || 1; S.bad = calm.includes(shapeName) ? 0 : 1;
+    S.yaw = look.yaw; S.gain = look.gain || 1; S.bad = calm.includes(shapeName) ? 0 : 1;
   }
 
   /* ---------- frame ---------- */
@@ -800,37 +814,58 @@
     }
     morph = clamp(morph + dt / 1.7);
     const k = 1 - Math.exp(-dt * 3), fast = 1 - Math.exp(-dt * 7), look = lookOf(shapeName);
-    for (const n of ['wall', 'dim', 'hush', 'sx', 'sy']) S[n] = mix(S[n], goal[n], k);
+    for (const n of ['dim', 'hush', 'sx', 'sy']) S[n] = mix(S[n], goal[n], k);
     for (const n of ['mx', 'my', 'push']) S[n] = mix(S[n], goal[n], fast);
     S.yaw = mix(S.yaw, look.yaw, k * 0.6);
     S.gain = mix(S.gain, look.gain || 1, k);
     S.bad = mix(S.bad, calm.includes(shapeName) ? 0 : 1, k);
-    S.near = mix(S.near, look.near || 1, k * 0.6);
+    S.y = mix(S.y, scrollY, 1 - Math.exp(-dt * 5));
+  }
+
+  // The flight. Every section has a place in town; between two sections the page scrolls the drone from one to the next.
+  // r, a: the place it looks at. yaw: the side it looks from. e: how steeply it looks down.
+  const high = (dist, e) => ({ x: 0, z: 0, dist, e, up: 0, high: 1 });
+  const stops = [...document.querySelectorAll('main > section')].map((el, i) => {
+    const square = SQUARES[i - 1], [x, z] = spot(21, ((square || 0) * TAU) / 8);
+    if (square !== undefined) return { el, x, z, yaw: TAU / 4 - ((i - 1) * TAU) / 8, dist: 9.6, e: 0.17, up: 2.6, high: 0 };
+    return { el, yaw: i ? -TAU / 2 : 0, ...(el.id === 'more' ? high(34, 0.62) : el.id === 'about' ? high(50, 0.8) : high(74, 0.98)) };
+  });
+  function flight() {
+    const lag = scrollY - S.y, tops = stops.map((s) => s.el.getBoundingClientRect().top + lag), vh = innerHeight;
+    let i = tops.length - 1; while (i > 0 && tops[i] > vh * 1.05) i--;
+    const a = stops[Math.max(0, i - 1)], b = stops[i], t = i ? ease(clamp(1.05 - tops[i] / vh)) : 1, out = { at: i && i - 1 + t };
+    for (const k of ['x', 'z', 'yaw', 'dist', 'e', 'up', 'high']) out[k] = mix(a[k], b[k], t);
+    const hop = Math.sin(Math.PI * t) * (1 - out.high); // rise over the roofs on the way
+    out.dist += hop * 9; out.e += hop * 0.28;
+    const end = i + 1 < tops.length ? tops[i + 1] : tops[i] + vh, along = clamp((vh * 0.55 - tops[i]) / Math.max(1, end - tops[i]));
+    out.turn = (along - 0.5) * 0.42 * t * (1 - out.high); // and drift round the square while a section is read
+    return out;
   }
 
   function camera() {
-    const asp = W / H, tall = asp < 1;
-    const out = 1 - ease(S.solid), dist = (tall ? 12.6 : 9.6 * S.near) + out * 5;
-    const yaw = S.yaw + S.mx * 0.07, ey = 2.35 + S.my * 0.22 + out * 0.8;
-    const eye = [Math.sin(yaw) * dist, ey, Math.cos(yaw) * dist], at = [0, tall ? 2.6 : 2.85, 0];
+    const asp = W / H, tall = asp < 1, way = flight();
+    const out = 1 - ease(S.solid), dist = way.dist * (tall ? 1.32 : 1) * (1 + out * 0.35);
+    const yaw = S.yaw * (1 - way.high) + way.turn + S.mx * 0.07, e = way.e + S.my * 0.03;
+    const eye = [Math.sin(yaw) * dist * Math.cos(e), way.up + dist * Math.sin(e), Math.cos(yaw) * dist * Math.cos(e)], at = [0, way.up, 0];
     const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     const f = norm(at.map((v, i) => v - eye[i])), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
-    const tan = 0.385, near = 0.1, far = 90, A = -(far + near) / (far - near), B = (-2 * far * near) / (far - near);
+    const tan = 0.385, near = 0.4, far = 420, A = -(far + near) / (far - near), B = (-2 * far * near) / (far - near);
     const rows = [[...r.map((v) => v / (tan * asp)), -dot(r, eye) / (tan * asp)], [...u.map((v) => v / tan), -dot(u, eye) / tan], [...f.map((v) => -v * A), dot(f, eye) * A + B], [...f, -dot(f, eye)]];
     const vp = new Float32Array(16);
     for (let c = 0; c < 4; c++) for (let q = 0; q < 4; q++) vp[c * 4 + q] = rows[q][c];
     // cursor on the plane the shape stands in
     const nx = (S.mx - S.sx) * tan * asp, ny = (S.my - S.sy) * tan;
     const d = f.map((v, i) => v + r[i] * nx + u[i] * ny), t = -eye[2] / d[2];
-    return { vp, eye, r, mouse: [eye[0] + d[0] * t, eye[1] + d[1] * t, S.push] };
+    return { vp, eye, r, f, u, wide: tan * asp, tan, dist, way, mouse: [eye[0] + d[0] * t, eye[1] + d[1] * t, S.push * (1 - way.high)] };
   }
 
   function draw() {
     resize();
-    const cam = camera(), pulseGlow = 0.9 + 0.1 * Math.sin(T * 0.9);
-    const lit = S.on * pulseGlow, glow = SAND.map((v, i) => (v * 0.85 + [0.32, 0.02, 0][i] * S.bad) * lit);
+    if (still) S.y = scrollY;
+    const cam = camera(), low = 1 - cam.way.high, pulseGlow = 0.9 + 0.1 * Math.sin(T * 0.9);
+    const lit = S.on * pulseGlow, glow = SAND.map((v, i) => (v * 0.85 + [0.32, 0.02, 0][i] * S.bad) * lit * low);
     const use = (p) => {
       gl.useProgram(p.p);
       if (p.u.uVP) gl.uniformMatrix4fv(p.u.uVP, false, cam.vp);
@@ -838,6 +873,10 @@
       if (p.u.uT) gl.uniform1f(p.u.uT, T);
       if (p.u.uSolid) gl.uniform1f(p.u.uSolid, S.solid);
       if (p.u.uGlow) gl.uniform3fv(p.u.uGlow, glow);
+      if (p.u.uEye) gl.uniform3fv(p.u.uEye, cam.eye);
+      if (p.u.uTown) gl.uniform4f(p.u.uTown, cam.way.x, cam.way.z, Math.cos(cam.way.yaw), Math.sin(cam.way.yaw));
+      if (p.u.uPower) gl.uniform1f(p.u.uPower, clamp(cam.way.at - 8));
+      if (p.u.uFog) gl.uniform1f(p.u.uFog, 0.17 / (cam.dist + 5));
       return p.u;
     };
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.ms);
@@ -846,29 +885,33 @@
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
 
     let u = use(P.sky);
-    gl.uniform1f(u.uOn, 0.12 + 0.35 * S.build + 0.53 * S.solid); gl.uniform1f(u.uAspect, W / H);
-    gl.uniform2f(u.uMoon, 0.62 - S.sx * 0.6, 0.87); // left of the roof on the first screen, right of it beside the projects
+    gl.uniform1f(u.uOn, 0.12 + 0.35 * S.build + 0.53 * S.solid);
+    gl.uniform3fv(u.uF, cam.f); gl.uniform3fv(u.uR, cam.r.map((v) => v * cam.wide)); gl.uniform3fv(u.uU, cam.u.map((v) => v * cam.tan));
     gl.bindVertexArray(VAO.none); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.enable(gl.DEPTH_TEST);
     if (S.solid > 0) {
-      u = use(P.box);
-      gl.uniform3fv(u.uEye, cam.eye); gl.uniform3fv(u.uLamp, lampAt.flat()); gl.uniform1f(u.uWall, S.wall);
-      gl.bindVertexArray(VAO.box); gl.drawArrays(gl.TRIANGLES, 0, tri.length / 7);
+      use(P.house);
+      gl.bindVertexArray(VAO.house); gl.drawArraysInstanced(gl.TRIANGLES, 0, cube.length / 6, homesAt.length / 8);
+      gl.bindVertexArray(VAO.tank); gl.drawArraysInstanced(gl.TRIANGLES, 0, drum.length / 6, tanks.length / 8);
+      use(P.ground); gl.bindVertexArray(VAO.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
     u = use(P.wire); gl.uniform1f(u.uBuild, S.build);
-    gl.bindVertexArray(VAO.wire); gl.drawArrays(gl.LINES, 0, lines.length / 9);
+    gl.bindVertexArray(VAO.wire); gl.drawArrays(gl.LINES, 0, lines.length / 8);
+    u = use(P.lights); gl.uniform1f(u.uPx, H * 1.3); gl.uniform1f(u.uAt, cam.way.at);
+    gl.bindVertexArray(VAO.lights); gl.drawArrays(gl.POINTS, 0, lamps.length / 4);
 
     if (S.on > 0) {
-      u = use(P.beam); gl.uniform3fv(u.uRight, cam.r); gl.uniform1f(u.uOn, S.on);
+      u = use(P.beam); gl.uniform3fv(u.uRight, cam.r); gl.uniform1f(u.uOn, S.on * low);
       gl.bindVertexArray(VAO.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       u = use(P.point);
       gl.uniform3fv(u.uMouse, cam.mouse); gl.uniform3fv(u.uTint, SAND);
-      gl.uniform1f(u.uM, morph); gl.uniform1f(u.uBeat, shapeName.startsWith('pulse') && !still ? 0.045 * morph * (Math.exp(-(((T * 1.1 % 1 - 0.15) * 14) ** 2)) + 0.6 * Math.exp(-(((T * 1.1 % 1 - 0.36) * 14) ** 2))) : 0); gl.uniform1f(u.uOn, S.on); gl.uniform1f(u.uRot, still ? 0.3 : Math.sin(T * 0.32) * 0.5);
-      gl.uniform1f(u.uPx, H * (W < H ? 0.036 : 0.034)); gl.uniform1f(u.uGain, (small ? 1.7 : 0.92) * S.gain * S.hush);
+      gl.uniform1f(u.uM, morph); gl.uniform1f(u.uBeat, shapeName.startsWith('pulse') && !still ? 0.045 * morph * (Math.exp(-(((T * 1.1 % 1 - 0.15) * 14) ** 2)) + 0.6 * Math.exp(-(((T * 1.1 % 1 - 0.36) * 14) ** 2))) : 0); gl.uniform1f(u.uOn, S.on); gl.uniform1f(u.uRot, (still ? 0.3 : Math.sin(T * 0.32) * 0.5) * low);
+      gl.uniform1f(u.uFar, mix(1, cam.dist / 8.6, cam.way.high));
+      gl.uniform1f(u.uPx, H * (W < H ? 0.036 : 0.034)); gl.uniform1f(u.uGain, (small ? 1.7 : 0.92) * S.gain * S.hush * mix(1, 0.55, cam.way.high));
       gl.bindVertexArray(VAO.point);
-      gl.disable(gl.DEPTH_TEST); gl.uniform1f(u.uFlip, 1); gl.drawArrays(gl.POINTS, 0, N / 3 | 0); // a third is enough for a reflection
+      gl.disable(gl.DEPTH_TEST); gl.uniform1f(u.uFlip, 1); if (low > 0.5) gl.drawArrays(gl.POINTS, 0, N / 3 | 0); // a third is enough for a reflection
       gl.enable(gl.DEPTH_TEST); gl.uniform1f(u.uFlip, 0); gl.drawArrays(gl.POINTS, 0, N);
     }
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
@@ -972,7 +1015,7 @@
     return;
   }
   if (seen || location.hash || scrollY > 40) { entered = true; S.build = S.burst = S.glass = 1; S.solid = 0.6; } else openIntro();
-  S.sx = goal.sx; S.sy = goal.sy;
+  S.sx = goal.sx; S.sy = goal.sy; S.y = scrollY;
   if (!entered) S.sx = goal.sx = S.sy = goal.sy = 0; // the building goes up centred, then slides into place
   start();
 })();
